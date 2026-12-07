@@ -1,0 +1,2090 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ผังแปลงเกษตร 3D Interactive — ระบบบริหารจัดการพื้นที่ 6 ไร่</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Firebase v10 Compat SDK (รองรับ Offline Persistence & Real-time Sync) -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+    <!-- Google Fonts: Prompt for crisp Thai typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            font-family: 'Prompt', sans-serif;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #e2e8f0;
+            user-select: none;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            touch-action: none;
+        }
+        /* Glassmorphism cards */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.90);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.7);
+            box-shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.14);
+        }
+        /* Floating 3D Zone Labels */
+        .zone-label {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            z-index: 5;
+            white-space: nowrap;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 3px 8px;
+            border-radius: 9999px;
+            background: rgba(15, 23, 42, 0.72);
+            color: #ffffff;
+            border: 1px solid rgba(255, 255, 255, 0.35);
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+            transition: opacity 0.2s ease;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(100, 116, 139, 0.35);
+            border-radius: 9999px;
+        }
+        @keyframes pulse-ring {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.65); }
+            70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+        .pulse-alert {
+            animation: pulse-ring 1.8s infinite;
+        }
+        .placement-cursor {
+            cursor: crosshair !important;
+        }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <!-- 3D WebGL Canvas Container -->
+    <div id="canvas-container"></div>
+
+    <!-- Floating 3D Zone Labels Layer -->
+    <div id="zone-labels-layer" class="fixed inset-0 pointer-events-none z-10 overflow-hidden"></div>
+
+    <!-- Top Compact HUD Bar -->
+    <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <!-- Brand & Title -->
+        <div class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-2.5 pointer-events-auto">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center text-white shadow-sm shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8M3 21h18"/>
+                </svg>
+            </div>
+            <div class="leading-tight">
+                <h1 class="text-sm sm:text-base font-bold text-slate-800">ผังแปลงเกษตร 3D</h1>
+                <p class="text-[11px] text-slate-500 hidden sm:block">พื้นที่ 6 ไร่ • ออฟไลน์/ออนไลน์</p>
+            </div>
+            <!-- Connection Status Badge -->
+            <div id="conn-badge" class="ml-1 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-medium text-slate-600">
+                <span id="conn-dot" class="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
+                <span id="conn-text" class="truncate max-w-[140px] sm:max-w-none">โหมดทดลอง (LocalStorage)</span>
+            </div>
+        </div>
+
+        <!-- Live Stats & Daily Harvest Alert -->
+        <div class="glass-panel rounded-2xl px-2.5 py-1.5 flex items-center gap-1.5 sm:gap-2.5 pointer-events-auto overflow-x-auto max-w-full">
+            <div class="flex items-center gap-1.5 px-2 py-1 rounded-xl bg-slate-100/80">
+                <span class="text-[11px] text-slate-500">ทั้งหมด</span>
+                <span id="stat-total" class="text-sm font-bold text-slate-800">0</span>
+            </div>
+            <div class="flex items-center gap-1.5 px-2 py-1 rounded-xl bg-emerald-50">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <span class="text-[11px] text-emerald-700 hidden md:inline">กำลังโต</span>
+                <span id="stat-growing" class="text-sm font-bold text-emerald-700">0</span>
+            </div>
+            <div class="flex items-center gap-1.5 px-2 py-1 rounded-xl bg-amber-50">
+                <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                <span class="text-[11px] text-amber-700 hidden md:inline">ใกล้เก็บ</span>
+                <span id="stat-near" class="text-sm font-bold text-amber-700">0</span>
+            </div>
+            <!-- Clickable Harvest Ready Alert Button -->
+            <button id="btn-harvest-alert" onclick="openHarvestModal()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-500 hover:bg-red-600 text-white text-xs font-semibold transition shadow-sm">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+                </svg>
+                <span class="hidden sm:inline">พร้อมเก็บเกี่ยววันนี้</span>
+                <span id="stat-ready" class="bg-white text-red-600 font-bold px-1.5 py-0.5 rounded-md text-[11px]">0</span>
+            </button>
+        </div>
+
+        <!-- Primary Action: + เพิ่มแปลงเกษตร & Tools -->
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <button onclick="openAddPlotWizard()" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-2xl shadow-lg shadow-emerald-600/30 flex items-center gap-1.5 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                </svg>
+                <span>เพิ่มแปลงเกษตร</span>
+            </button>
+            <button onclick="toggleDataMenu()" title="จัดการข้อมูล (Export/Import)" class="glass-panel hover:bg-white p-2.5 rounded-2xl text-slate-700 transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- Data Management Dropdown Menu -->
+    <div id="data-menu" class="hidden fixed top-16 right-3 z-30 glass-panel rounded-2xl p-2 w-64 flex flex-col gap-1">
+        <button onclick="exportDataJSON()" class="w-full text-left px-3 py-2 rounded-xl hover:bg-emerald-50 text-xs font-medium text-slate-700 flex items-center gap-2">
+            <span>📤</span> ส่งออกข้อมูล (Export JSON)
+        </button>
+        <label class="w-full text-left px-3 py-2 rounded-xl hover:bg-emerald-50 text-xs font-medium text-slate-700 flex items-center gap-2 cursor-pointer">
+            <span>📥</span> นำเข้าข้อมูล (Import JSON)
+            <input type="file" id="import-file-input" accept=".json" class="hidden" onchange="importDataJSON(event)">
+        </label>
+        <button id="btn-seed-firebase" onclick="askSeedFirebase()" class="hidden w-full text-left px-3 py-2 rounded-xl hover:bg-sky-50 text-xs font-medium text-sky-700 flex items-center gap-2">
+            <span>☁️</span> อัปโหลดข้อมูลตัวอย่างขึ้น Firebase
+        </button>
+        <hr class="border-slate-200 my-0.5">
+        <button onclick="askResetDemo()" class="w-full text-left px-3 py-2 rounded-xl hover:bg-red-50 text-xs font-medium text-red-600 flex items-center gap-2">
+            <span>🔄</span> รีเซ็ตข้อมูลตัวอย่าง (12 แปลง)
+        </button>
+    </div>
+
+    <!-- Bottom Camera Presets & Legend Bar -->
+    <div class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 w-[96%] max-w-3xl pointer-events-none">
+        <!-- Placement Mode Active Banner -->
+        <div id="placement-banner" class="hidden pointer-events-auto bg-emerald-700 text-white px-4 py-2.5 rounded-2xl shadow-xl flex flex-wrap items-center justify-center gap-3 text-xs sm:text-sm">
+            <span class="flex items-center gap-2 font-medium">
+                <span class="w-2.5 h-2.5 rounded-full bg-yellow-300 animate-ping"></span>
+                แตะหรือคลิกบนพื้นที่ 3D เพื่อวางแปลง <strong id="placement-preview-name"></strong>
+            </span>
+            <div class="flex items-center gap-1.5">
+                <button onclick="setCameraPreset('top')" class="bg-white/20 hover:bg-white/30 px-2.5 py-1 rounded-xl text-xs font-medium transition">มุมมองด้านบน</button>
+                <button onclick="finishPlacementMode()" class="bg-white text-emerald-800 hover:bg-emerald-50 px-3 py-1 rounded-xl text-xs font-bold transition">เสร็จสิ้น</button>
+            </div>
+        </div>
+
+        <!-- Camera Presets -->
+        <div class="glass-panel rounded-2xl p-1.5 flex items-center gap-1 overflow-x-auto max-w-full pointer-events-auto">
+            <button onclick="setCameraPreset('overview')" class="cam-btn px-3 py-1.5 rounded-xl text-xs font-medium hover:bg-emerald-50 text-slate-700 whitespace-nowrap transition">🗺️ ภาพรวม 3D</button>
+            <button onclick="setCameraPreset('top')" class="cam-btn px-3 py-1.5 rounded-xl text-xs font-medium hover:bg-emerald-50 text-slate-700 whitespace-nowrap transition">📐 มุมมองด้านบน</button>
+            <button onclick="setCameraPreset('veg')" class="cam-btn px-3 py-1.5 rounded-xl text-xs font-medium hover:bg-emerald-50 text-slate-700 whitespace-nowrap transition">🥬 โซนแปลงผัก</button>
+            <button onclick="setCameraPreset('rice')" class="cam-btn px-3 py-1.5 rounded-xl text-xs font-medium hover:bg-emerald-50 text-slate-700 whitespace-nowrap transition">🌾 โซนนาข้าว</button>
+            <div class="w-px h-5 bg-slate-200 mx-0.5"></div>
+            <button id="btn-toggle-labels" onclick="toggleZoneLabels()" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-emerald-100 text-emerald-800 whitespace-nowrap transition">🏷️ ป้ายโซน: เปิด</button>
+        </div>
+    </div>
+
+    <!-- Step-by-Step Add Plot Wizard Panel (Left Side Drawer) -->
+    <aside id="add-plot-wizard" class="hidden fixed top-20 left-3 bottom-20 z-30 w-[calc(100%-1.5rem)] sm:w-96 glass-panel rounded-3xl flex flex-col overflow-hidden">
+        <!-- Wizard Header -->
+        <div class="px-5 py-4 bg-gradient-to-r from-emerald-600 to-teal-600 text-white flex items-center justify-between">
+            <div>
+                <h2 class="text-base font-bold">เพิ่มแปลงเกษตรใหม่</h2>
+                <p id="wizard-subtitle" class="text-xs text-emerald-100">ขั้นตอนที่ 1 จาก 3: เลือกรูปทรงและขนาด</p>
+            </div>
+            <button onclick="closeAddPlotWizard()" class="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+            </button>
+        </div>
+
+        <!-- Stepper Indicator -->
+        <div class="px-5 pt-3 pb-2 flex items-center justify-between gap-2 bg-slate-50/70 border-b border-slate-200/70">
+            <div id="step-ind-1" class="flex-1 text-center py-1 rounded-lg text-xs font-semibold bg-emerald-600 text-white">1. รูปทรง</div>
+            <div id="step-ind-2" class="flex-1 text-center py-1 rounded-lg text-xs font-medium bg-slate-200 text-slate-600">2. พืชและวันปลูก</div>
+            <div id="step-ind-3" class="flex-1 text-center py-1 rounded-lg text-xs font-medium bg-slate-200 text-slate-600">3. วางบน 3D</div>
+        </div>
+
+        <!-- Wizard Body -->
+        <div class="flex-1 overflow-y-auto p-5 space-y-4">
+            <!-- STEP 1: Shape & Dimensions -->
+            <div id="wizard-step-1" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-2">เลือกรูปทรงแปลง</label>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button type="button" id="shape-btn-rect" onclick="selectPlotShape('rectangle')" class="p-3 rounded-2xl border-2 border-emerald-600 bg-emerald-50 text-emerald-800 flex flex-col items-center gap-1.5 transition">
+                            <div class="w-10 h-6 rounded border-2 border-emerald-600 bg-emerald-200/60"></div>
+                            <span class="text-xs font-bold">สี่เหลี่ยมผืนผ้า</span>
+                        </button>
+                        <button type="button" id="shape-btn-circle" onclick="selectPlotShape('circle')" class="p-3 rounded-2xl border-2 border-slate-200 bg-white text-slate-600 flex flex-col items-center gap-1.5 transition">
+                            <div class="w-7 h-7 rounded-full border-2 border-slate-400 bg-slate-100"></div>
+                            <span class="text-xs font-bold">วงกลม</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Rectangle Controls -->
+                <div id="rect-controls" class="space-y-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80">
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="font-medium text-slate-600">ความกว้าง (เมตร)</span>
+                            <span id="val-width" class="font-bold text-emerald-700">4 ม.</span>
+                        </div>
+                        <input type="range" id="input-width" min="2" max="20" step="0.5" value="4" oninput="updateDimensionUI()" class="w-full accent-emerald-600">
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="font-medium text-slate-600">ความยาว (เมตร)</span>
+                            <span id="val-length" class="font-bold text-emerald-700">8 ม.</span>
+                        </div>
+                        <input type="range" id="input-length" min="2" max="30" step="0.5" value="8" oninput="updateDimensionUI()" class="w-full accent-emerald-600">
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="font-medium text-slate-600">หมุนองศา (0° - 180°)</span>
+                            <span id="val-rotation" class="font-bold text-emerald-700">0°</span>
+                        </div>
+                        <input type="range" id="input-rotation" min="0" max="180" step="5" value="0" oninput="updateDimensionUI()" class="w-full accent-emerald-600">
+                    </div>
+                </div>
+
+                <!-- Circle Controls -->
+                <div id="circle-controls" class="hidden space-y-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80">
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="font-medium text-slate-600">เส้นผ่านศูนย์กลาง (เมตร)</span>
+                            <span id="val-diameter" class="font-bold text-emerald-700">6 ม.</span>
+                        </div>
+                        <input type="range" id="input-diameter" min="2" max="20" step="0.5" value="6" oninput="updateDimensionUI()" class="w-full accent-emerald-600">
+                    </div>
+                </div>
+
+                <!-- Auto-calculated Area -->
+                <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 flex items-center justify-between">
+                    <span class="text-xs font-medium text-emerald-800">พื้นที่แปลงโดยประมาณ</span>
+                    <span id="val-area" class="text-base font-bold text-emerald-700">32.0 ตร.ม.</span>
+                </div>
+            </div>
+
+            <!-- STEP 2: Crop & Planting Date -->
+            <div id="wizard-step-2" class="hidden space-y-3.5">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">ชื่อแปลงเกษตร</label>
+                    <input type="text" id="input-plot-name" placeholder="เช่น แปลงผัก-13" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">ชนิดพืชที่ปลูก (20+ ชนิด)</label>
+                    <select id="input-crop-type" onchange="updateHarvestPreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"></select>
+                </div>
+                <div id="planting-date-group">
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">วันที่เริ่มปลูก</label>
+                    <input type="date" id="input-plant-date" onchange="updateHarvestPreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <!-- Auto Harvest Preview -->
+                <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 space-y-1">
+                    <div class="text-xs text-amber-800 font-medium">คาดการณ์วันเก็บเกี่ยว</div>
+                    <div id="preview-harvest-date" class="text-base font-bold text-amber-900">-</div>
+                    <div id="preview-harvest-days" class="text-xs text-amber-700"></div>
+                </div>
+            </div>
+
+            <!-- STEP 3: Place on 3D Map -->
+            <div id="wizard-step-3" class="hidden space-y-4 text-center py-2">
+                <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center">
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h3 class="text-sm font-bold text-slate-800">พร้อมวางแปลงลงบนผัง 3D แล้ว!</h3>
+                    <p class="text-xs text-slate-500 mt-1">เลื่อนเมาส์หรือแตะบนพื้นที่ว่างในผัง 3D เพื่อวางแปลงเกษตร ระบบจะแสดงตัวอย่างโปร่งแสงให้เห็นตำแหน่งจริงก่อนคลิกวาง</p>
+                </div>
+                <div class="bg-slate-50 rounded-2xl p-3 text-left text-xs space-y-1 border border-slate-200">
+                    <div><span class="text-slate-500">ชื่อแปลง:</span> <strong id="summary-name">-</strong></div>
+                    <div><span class="text-slate-500">รูปทรง/ขนาด:</span> <strong id="summary-shape">-</strong></div>
+                    <div><span class="text-slate-500">พืชที่ปลูก:</span> <strong id="summary-crop">-</strong></div>
+                </div>
+                <div class="flex items-center justify-center gap-2">
+                    <button onclick="setCameraPreset('top')" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 transition">📐 ปรับมุมมองด้านบน</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Wizard Footer -->
+        <div class="p-4 bg-slate-50/90 border-t border-slate-200 flex items-center justify-between gap-2">
+            <button id="btn-wizard-prev" onclick="wizardPrevStep()" class="hidden px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold transition">ย้อนกลับ</button>
+            <div class="flex-1"></div>
+            <button id="btn-wizard-next" onclick="wizardNextStep()" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition">ถัดไป →</button>
+            <button id="btn-wizard-start-place" onclick="enterPlacementMode()" class="hidden px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md transition">เริ่มวางบนผัง 3D</button>
+        </div>
+    </aside>
+
+    <!-- Plot Detail & Edit Drawer (Right Side Drawer) -->
+    <aside id="plot-detail-drawer" class="hidden fixed top-20 right-3 bottom-20 z-30 w-[calc(100%-1.5rem)] sm:w-96 glass-panel rounded-3xl flex flex-col overflow-hidden">
+        <div class="px-5 py-4 bg-slate-800 text-white flex items-center justify-between">
+            <div>
+                <span id="detail-status-badge" class="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full mb-1">สถานะ</span>
+                <h2 id="detail-plot-name" class="text-base font-bold leading-tight">ชื่อแปลง</h2>
+            </div>
+            <button onclick="closePlotDetail()" class="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+            </button>
+        </div>
+
+        <!-- View Mode -->
+        <div id="detail-view-mode" class="flex-1 overflow-y-auto p-5 space-y-4">
+            <div class="grid grid-cols-2 gap-2.5">
+                <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200/70">
+                    <div class="text-[11px] text-slate-500">ชนิดพืช</div>
+                    <div id="detail-crop-name" class="text-sm font-bold text-slate-800 mt-0.5">-</div>
+                </div>
+                <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200/70">
+                    <div class="text-[11px] text-slate-500">รูปทรง / พื้นที่</div>
+                    <div id="detail-shape-area" class="text-sm font-bold text-slate-800 mt-0.5">-</div>
+                </div>
+            </div>
+
+            <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/70 space-y-2">
+                <div class="flex justify-between text-xs">
+                    <span class="text-slate-500">วันที่เริ่มปลูก</span>
+                    <span id="detail-plant-date" class="font-semibold text-slate-800">-</span>
+                </div>
+                <div class="flex justify-between text-xs">
+                    <span class="text-slate-500">คาดว่าจะเก็บเกี่ยว</span>
+                    <span id="detail-harvest-date" class="font-semibold text-emerald-700">-</span>
+                </div>
+                <div class="flex justify-between text-xs">
+                    <span class="text-slate-500">ระยะเวลาคงเหลือ</span>
+                    <span id="detail-days-left" class="font-bold">-</span>
+                </div>
+                <!-- Progress Bar -->
+                <div class="pt-1">
+                    <div class="flex justify-between text-[11px] text-slate-500 mb-1">
+                        <span>ความคืบหน้าการเติบโต</span>
+                        <span id="detail-progress-pct">0%</span>
+                    </div>
+                    <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+                        <div id="detail-progress-bar" class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="space-y-2 pt-2">
+                <button onclick="openEditMode()" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition">✏️ แก้ไขข้อมูล / ปลูกพืชรอบใหม่</button>
+                <button id="btn-mark-harvested" onclick="markPlotHarvested()" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold shadow-sm transition">🧺 บันทึกเก็บเกี่ยวแล้ว (ปรับเป็นแปลงว่าง)</button>
+                <button onclick="askDeletePlot()" class="w-full py-2.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold transition">🗑️ ลบแปลงนี้ออกจากผัง</button>
+            </div>
+        </div>
+
+        <!-- Edit Mode -->
+        <div id="detail-edit-mode" class="hidden flex-1 overflow-y-auto p-5 space-y-3.5">
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">ชื่อแปลง</label>
+                <input type="text" id="edit-plot-name" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">ชนิดพืช</label>
+                <select id="edit-crop-type" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"></select>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">วันที่เริ่มปลูก</label>
+                <input type="date" id="edit-plant-date" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+            </div>
+            <div class="flex gap-2 pt-3">
+                <button onclick="cancelEditMode()" class="flex-1 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold">ยกเลิก</button>
+                <button onclick="savePlotEdit()" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">บันทึกการแก้ไข</button>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Harvest Ready Modal -->
+    <div id="harvest-modal" class="hidden fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-panel rounded-3xl w-full max-w-md max-h-[80vh] flex flex-col overflow-hidden">
+            <div class="px-5 py-4 bg-red-500 text-white flex items-center justify-between">
+                <div>
+                    <h3 class="text-base font-bold">🔔 แปลงพร้อมเก็บเกี่ยววันนี้</h3>
+                    <p class="text-xs text-red-100">คลิกที่รายการเพื่อเลื่อนกล้องไปยังแปลงนั้น</p>
+                </div>
+                <button onclick="closeHarvestModal()" class="p-1.5 rounded-xl bg-white/15 hover:bg-white/25">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <div id="harvest-list" class="flex-1 overflow-y-auto p-4 space-y-2"></div>
+        </div>
+    </div>
+
+    <!-- Custom Confirm Modal (No native confirm/alert) -->
+    <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-panel rounded-3xl w-full max-w-xs p-5 text-center space-y-4">
+            <h3 id="confirm-title" class="text-base font-bold text-slate-800">ยืนยันการดำเนินการ</h3>
+            <p id="confirm-message" class="text-xs text-slate-600">คุณต้องการดำเนินการต่อหรือไม่?</p>
+            <div class="flex gap-2">
+                <button onclick="closeConfirmModal()" class="flex-1 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold">ยกเลิก</button>
+                <button id="confirm-ok-btn" class="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold">ยืนยัน</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 bg-slate-900/90 text-white text-xs font-medium px-4 py-2.5 rounded-2xl shadow-lg">
+        ข้อความแจ้งเตือน
+    </div>
+
+    <script>
+        // =========================================================================
+        // Import the functions you need from the SDKs you need
+import { initializeApp } from "firebase/app";
+import { getAnalytics } from "firebase/analytics";
+// TODO: Add SDKs for Firebase products that you want to use
+// https://firebase.google.com/docs/web/setup#available-libraries
+
+// Your web app's Firebase configuration
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyDnYN4IwI8_pp5RKz9mtmFDmTXSTlJIs2s",
+  authDomain: "paru-sdgsproject-3d.firebaseapp.com",
+  projectId: "paru-sdgsproject-3d",
+  storageBucket: "paru-sdgsproject-3d.firebasestorage.app",
+  messagingSenderId: "56728606890",
+  appId: "1:56728606890:web:6638f10a6870dbd8dc18d3",
+  measurementId: "G-PB0LTYLGHY"
+};
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+const analytics = getAnalytics(app); 
+        // วิธีรับค่า: ไปที่ Firebase Console > Project Settings > Your apps > Web app
+        // หากยังไม่ได้แก้ไขค่า YOUR_API_KEY ระบบจะทำงานในโหมด LocalStorage อัตโนมัติ
+        // =========================================================================
+        const firebaseConfig = {
+            apiKey: "YOUR_API_KEY",
+            authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+            projectId: "YOUR_PROJECT_ID",
+            storageBucket: "YOUR_PROJECT_ID.appspot.com",
+            messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+            appId: "YOUR_APP_ID"
+        };
+
+        const FIREBASE_COLLECTION = 'farm_plots';
+        let db = null;
+        let isFirebaseMode = false;
+        let unsubscribePlots = null;
+
+        // =========================================================================
+        // 1. CROP CATALOG (20+ Thai Crops & Rice + Empty Plot)
+        // =========================================================================
+        const CROPS_DB = [
+            { id: 'empty', name: 'แปลงว่าง (เตรียมดิน)', days: 0, color: '#8B5A2B', plantStyle: 'none' },
+            { id: 'jasmine_rice', name: 'ข้าวหอมมะลิ', days: 120, color: '#84cc16', plantStyle: 'rice' },
+            { id: 'morning_glory', name: 'ผักบุ้งจีน', days: 25, color: '#22c55e', plantStyle: 'row' },
+            { id: 'kale', name: 'คะน้า', days: 45, color: '#15803d', plantStyle: 'row' },
+            { id: 'choy_sum', name: 'กวางตุ้ง', days: 35, color: '#16a34a', plantStyle: 'row' },
+            { id: 'chinese_cabbage', name: 'ผักกาดขาว', days: 50, color: '#4ade80', plantStyle: 'row' },
+            { id: 'cabbage', name: 'กะหล่ำปลี', days: 70, color: '#22c55e', plantStyle: 'bush' },
+            { id: 'chili', name: 'พริกขี้หนู', days: 90, color: '#dc2626', plantStyle: 'bush' },
+            { id: 'eggplant', name: 'มะเขือเปราะ', days: 75, color: '#65a30d', plantStyle: 'bush' },
+            { id: 'yardlong_bean', name: 'ถั่วฝักยาว', days: 55, color: '#16a34a', plantStyle: 'trellis' },
+            { id: 'cucumber', name: 'แตงกวา', days: 40, color: '#22c55e', plantStyle: 'trellis' },
+            { id: 'pumpkin', name: 'ฟักทอง', days: 85, color: '#ea580c', plantStyle: 'bush' },
+            { id: 'sweet_corn', name: 'ข้าวโพดหวาน', days: 75, color: '#eab308', plantStyle: 'tall' },
+            { id: 'sweet_basil', name: 'โหระพา', days: 35, color: '#15803d', plantStyle: 'bush' },
+            { id: 'holy_basil', name: 'กะเพรา', days: 40, color: '#166534', plantStyle: 'bush' },
+            { id: 'spring_onion', name: 'ต้นหอม', days: 45, color: '#4ade80', plantStyle: 'row' },
+            { id: 'coriander', name: 'ผักชี', days: 45, color: '#22c55e', plantStyle: 'row' },
+            { id: 'green_oak', name: 'กรีนโอ๊ค', days: 45, color: '#86efac', plantStyle: 'row' },
+            { id: 'tomato', name: 'มะเขือเทศ', days: 70, color: '#ef4444', plantStyle: 'bush' },
+            { id: 'angled_gourd', name: 'บวบเหลี่ยม', days: 50, color: '#65a30d', plantStyle: 'trellis' },
+            { id: 'banana', name: 'กล้วยน้ำว้า', days: 300, color: '#4d7c0f', plantStyle: 'tall' }
+        ];
+
+        const STORAGE_KEY = 'thai_farm_3d_plots_v1';
+        const THAI_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+
+        // =========================================================================
+        // 2. GLOBAL STATE & 3D ZONE LABELS
+        // =========================================================================
+        let plotsData = [];
+        let plotMeshes = new Map();
+        let pulsingBeacons = [];
+
+        let scene = null;
+        let camera = null;
+        let renderer = null;
+        let raycaster = null;
+        let pointer = null;
+        let groundPlane = null;
+        let highlightRing = null;
+        let ghostGroup = null;
+
+        let zoneLabelElements = [];
+        let showZoneLabels = true;
+
+        let wizardStep = 1;
+        let isPlacementMode = false;
+        let selectedPlotId = null;
+
+        const draftPlot = {
+            name: '',
+            shape: 'rectangle',
+            width: 4,
+            length: 8,
+            rotation: 0,
+            diameter: 6,
+            cropId: 'kale',
+            plantDate: ''
+        };
+
+        const camState = {
+            target: new THREE.Vector3(0, 0, 2),
+            desiredTarget: new THREE.Vector3(0, 0, 2),
+            spherical: new THREE.Spherical(118, 0.95, 0.05),
+            desiredSpherical: new THREE.Spherical(118, 0.95, 0.05),
+            isDragging: false,
+            isPanning: false,
+            dragStart: { x: 0, y: 0 },
+            pointerDownPos: { x: 0, y: 0 },
+            pinchStartDist: 0,
+            pinchStartRadius: 118
+        };
+
+        const ZONE_LABELS = [
+            { text: '💧 สระเก็บน้ำ', pos: new THREE.Vector3(-68, 2.5, -3) },
+            { text: '〰️ คูน้ำด้านหลัง', pos: new THREE.Vector3(0, 2.5, -23) },
+            { text: '🐄 โรงเรือนเลี้ยงสัตว์', pos: new THREE.Vector3(-39, 5, -15) },
+            { text: '🛠️ โรงเรือนเก็บอุปกรณ์', pos: new THREE.Vector3(-47, 5, -2) },
+            { text: '🏠 บ้านพักอาศัย', pos: new THREE.Vector3(-47, 5, 4) },
+            { text: '⛺ โรงเรือนผักกางมุ้ง', pos: new THREE.Vector3(-42, 4.5, 16) },
+            { text: '🥬 โซนแปลงเกษตร ปลูกผัก', pos: new THREE.Vector3(-32, 3, -1) },
+            { text: '🌽 โซนพืชไร่', pos: new THREE.Vector3(-14, 3, -4) },
+            { text: '🌳 ป่า 3 อย่าง ประโยชน์ 4 อย่าง', pos: new THREE.Vector3(-30, 5.5, -16) },
+            { text: '🏛️ ศาลาเรียนรู้', pos: new THREE.Vector3(-2, 5.5, -13) },
+            { text: '🐟 สระเลี้ยงปลา 1', pos: new THREE.Vector3(-10, 2.2, 14) },
+            { text: '🐟 สระเลี้ยงปลา 2', pos: new THREE.Vector3(6, 2.2, 5) },
+            { text: '🐟 สระเลี้ยงปลา 3', pos: new THREE.Vector3(28, 2.2, 15) },
+            { text: '🏪 ร้านค้าผลิตภัณฑ์', pos: new THREE.Vector3(-3, 5, 20) },
+            { text: '🚻 ห้องน้ำ', pos: new THREE.Vector3(20, 5, 20) },
+            { text: '🌾 โซนนาข้าว', pos: new THREE.Vector3(44, 3, -7) },
+            { text: '⛱️ ศาลาพักผ่อน', pos: new THREE.Vector3(53, 5.5, 11) }
+        ];
+
+        // =========================================================================
+        // 3. DATE, AREA & HARVEST STATUS HELPERS
+        // =========================================================================
+        function getTodayISO(offsetDays = 0) {
+            const d = new Date();
+            d.setDate(d.getDate() + offsetDays);
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        }
+
+        function getCropById(cropId) {
+            return CROPS_DB.find(c => c.id === cropId) || CROPS_DB[0];
+        }
+
+        function formatThaiDate(isoStr) {
+            if (!isoStr) return '-';
+            const parts = isoStr.split('-');
+            if (parts.length !== 3) return isoStr;
+            const year = parseInt(parts[0], 10) + 543;
+            const monthIdx = parseInt(parts[1], 10) - 1;
+            const day = parseInt(parts[2], 10);
+            if (isNaN(year) || isNaN(monthIdx) || isNaN(day) || !THAI_MONTHS[monthIdx]) return isoStr;
+            return `${day} ${THAI_MONTHS[monthIdx]} ${year}`;
+        }
+
+        function computeArea(plot) {
+            if (plot.shape === 'circle') {
+                const r = (plot.diameter || 0) / 2;
+                return (Math.PI * r * r).toFixed(1);
+            }
+            return ((plot.width || 0) * (plot.length || 0)).toFixed(1);
+        }
+
+        function computePlotStatus(plot) {
+            const crop = getCropById(plot.cropId);
+            if (crop.id === 'empty' || !plot.plantDate) {
+                return {
+                    status: 'empty',
+                    label: 'แปลงว่าง',
+                    colorHex: 0x8B5A2B,
+                    badgeClass: 'bg-amber-800 text-white',
+                    harvestDateISO: '',
+                    daysLeft: null,
+                    progress: 0
+                };
+            }
+
+            const start = new Date(plot.plantDate + 'T00:00:00');
+            const harvest = new Date(start);
+            harvest.setDate(harvest.getDate() + crop.days);
+
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+
+            const msPerDay = 1000 * 60 * 60 * 24;
+            const daysPassed = Math.floor((today - start) / msPerDay);
+            const daysLeft = Math.ceil((harvest - today) / msPerDay);
+            const progress = Math.max(0, Math.min(100, Math.round((daysPassed / Math.max(1, crop.days)) * 100)));
+
+            const harvestDateISO = `${harvest.getFullYear()}-${String(harvest.getMonth() + 1).padStart(2, '0')}-${String(harvest.getDate()).padStart(2, '0')}`;
+
+            if (daysLeft <= 0) {
+                return {
+                    status: 'ready',
+                    label: 'พร้อมเก็บเกี่ยว',
+                    colorHex: 0xef4444,
+                    badgeClass: 'bg-red-500 text-white',
+                    harvestDateISO,
+                    daysLeft,
+                    progress: 100
+                };
+            }
+            if (daysLeft <= 5) {
+                return {
+                    status: 'near',
+                    label: 'ใกล้เก็บเกี่ยว',
+                    colorHex: 0xf59e0b,
+                    badgeClass: 'bg-amber-500 text-white',
+                    harvestDateISO,
+                    daysLeft,
+                    progress
+                };
+            }
+            return {
+                status: 'growing',
+                label: 'กำลังเจริญเติบโต',
+                colorHex: 0x10b981,
+                badgeClass: 'bg-emerald-500 text-white',
+                harvestDateISO,
+                daysLeft,
+                progress
+            };
+        }
+
+        // =========================================================================
+        // 4. DEMO DATA (12 Realistic Plots) & HYBRID STORAGE (FIREBASE / LOCAL)
+        // =========================================================================
+        function getDemoPlots() {
+            return [
+                // Vegetable Zone (Rectangular beds)
+                { id: 'p1', name: 'แปลงผัก-01', shape: 'rectangle', width: 3.5, length: 8, rotation: 0, diameter: 0, cropId: 'morning_glory', plantDate: getTodayISO(-26), x: -38, z: -4 },
+                { id: 'p2', name: 'แปลงผัก-02', shape: 'rectangle', width: 3.5, length: 8, rotation: 0, diameter: 0, cropId: 'kale', plantDate: getTodayISO(-42), x: -33, z: -4 },
+                { id: 'p3', name: 'แปลงผัก-03', shape: 'rectangle', width: 3.5, length: 8, rotation: 0, diameter: 0, cropId: 'choy_sum', plantDate: getTodayISO(-18), x: -28, z: -4 },
+                { id: 'p4', name: 'แปลงผัก-04', shape: 'rectangle', width: 3.5, length: 8, rotation: 0, diameter: 0, cropId: 'green_oak', plantDate: getTodayISO(-45), x: -23, z: -4 },
+                { id: 'p5', name: 'แปลงผัก-05', shape: 'rectangle', width: 3.5, length: 7, rotation: 0, diameter: 0, cropId: 'coriander', plantDate: getTodayISO(-20), x: -36, z: 5 },
+                { id: 'p6', name: 'แปลงผัก-06', shape: 'rectangle', width: 3.5, length: 7, rotation: 0, diameter: 0, cropId: 'spring_onion', plantDate: getTodayISO(-41), x: -30, z: 5 },
+                { id: 'p7', name: 'แปลงผัก-07', shape: 'rectangle', width: 3.5, length: 7, rotation: 0, diameter: 0, cropId: 'empty', plantDate: '', x: -24, z: 5 },
+                // Field Crops / Circular Herb Plots
+                { id: 'p8', name: 'แปลงสมุนไพร-01', shape: 'circle', width: 0, length: 0, rotation: 0, diameter: 5, cropId: 'holy_basil', plantDate: getTodayISO(-41), x: -13, z: -7 },
+                { id: 'p9', name: 'แปลงสมุนไพร-02', shape: 'circle', width: 0, length: 0, rotation: 0, diameter: 5, cropId: 'sweet_basil', plantDate: getTodayISO(-15), x: -11, z: -1 },
+                { id: 'p10', name: 'แปลงข้าวโพด-01', shape: 'rectangle', width: 5, length: 6, rotation: 15, diameter: 0, cropId: 'sweet_corn', plantDate: getTodayISO(-35), x: -17, z: -9 },
+                // Rice Zone Plots
+                { id: 'p11', name: 'แปลงนาข้าว-01', shape: 'rectangle', width: 8, length: 10, rotation: 15, diameter: 0, cropId: 'jasmine_rice', plantDate: getTodayISO(-117), x: 24, z: -10 },
+                { id: 'p12', name: 'แปลงนาข้าว-02', shape: 'circle', width: 0, length: 0, rotation: 0, diameter: 9, cropId: 'jasmine_rice', plantDate: getTodayISO(-60), x: 52, z: -8 }
+            ];
+        }
+
+        function updateConnectionBadge(mode) {
+            const badge = document.getElementById('conn-badge');
+            const dot = document.getElementById('conn-dot');
+            const text = document.getElementById('conn-text');
+            if (!badge || !dot || !text) return;
+
+            if (mode === 'online') {
+                badge.className = 'ml-1 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-700';
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
+                text.textContent = 'ออนไลน์ (Firebase ซิงก์แล้ว)';
+            } else if (mode === 'offline') {
+                badge.className = 'ml-1 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-700';
+                dot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0';
+                text.textContent = 'ออฟไลน์ (บันทึกในเครื่อง รอซิงก์)';
+            } else {
+                badge.className = 'ml-1 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-medium text-slate-600';
+                dot.className = 'w-2 h-2 rounded-full bg-slate-400 shrink-0';
+                text.textContent = 'โหมดทดลอง (LocalStorage - ยังไม่เชื่อม Firebase)';
+            }
+        }
+
+        function loadPlotsLocal() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed) && parsed.length > 0) {
+                        plotsData = parsed;
+                        return;
+                    }
+                }
+            } catch (e) {
+                console.warn('LocalStorage read error:', e);
+            }
+            plotsData = getDemoPlots();
+            savePlotsLocal();
+        }
+
+        function savePlotsLocal() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(plotsData));
+            } catch (e) {
+                console.warn('LocalStorage write error:', e);
+            }
+        }
+
+        function initStorageAndSync() {
+            const hasValidConfig = firebaseConfig &&
+                firebaseConfig.apiKey &&
+                firebaseConfig.apiKey !== 'YOUR_API_KEY' &&
+                firebaseConfig.projectId &&
+                firebaseConfig.projectId !== 'YOUR_PROJECT_ID';
+
+            if (!hasValidConfig || typeof firebase === 'undefined') {
+                isFirebaseMode = false;
+                updateConnectionBadge('local');
+                loadPlotsLocal();
+                if (scene) {
+                    rebuildAllPlots3D();
+                    updateDashboardStats();
+                }
+                return;
+            }
+
+            try {
+                if (!firebase.apps.length) {
+                    firebase.initializeApp(firebaseConfig);
+                }
+                db = firebase.firestore();
+                isFirebaseMode = true;
+                document.getElementById('btn-seed-firebase').classList.remove('hidden');
+
+                // เปิดใช้งาน Offline Persistence (บันทึกข้อมูลในเครื่องเมื่อไม่มีเน็ต แล้วซิงก์อัตโนมัติ)
+                db.enablePersistence({ synchronizeTabs: true }).catch(err => {
+                    console.warn('Firestore persistence note:', err.code);
+                });
+
+                updateConnectionBadge(navigator.onLine ? 'online' : 'offline');
+                window.addEventListener('online', () => {
+                    updateConnectionBadge('online');
+                    showToast('กลับมาออนไลน์แล้ว กำลังซิงก์ข้อมูลกับ Firebase...');
+                });
+                window.addEventListener('offline', () => {
+                    updateConnectionBadge('offline');
+                    showToast('เข้าสู่โหมดออฟไลน์ ข้อมูลจะถูกบันทึกไว้ในเครื่องก่อน');
+                });
+
+                // ฟังการเปลี่ยนแปลงข้อมูลแบบ Real-time สำหรับผู้ใช้ 10+ คน
+                unsubscribePlots = db.collection(FIREBASE_COLLECTION).onSnapshot(
+                    snapshot => {
+                        const list = [];
+                        snapshot.forEach(doc => list.push({ id: doc.id, ...doc.data() }));
+                        plotsData = list;
+                        if (scene) {
+                            rebuildAllPlots3D();
+                            updateDashboardStats();
+                            if (selectedPlotId && !document.getElementById('plot-detail-drawer').classList.contains('hidden')) {
+                                const stillExists = plotsData.some(p => p.id === selectedPlotId);
+                                if (stillExists) openPlotDetail(selectedPlotId);
+                                else closePlotDetail();
+                            }
+                        }
+                        if (snapshot.metadata.fromCache && !navigator.onLine) {
+                            updateConnectionBadge('offline');
+                        } else if (navigator.onLine) {
+                            updateConnectionBadge('online');
+                        }
+                        if (list.length === 0) {
+                            showToast('เชื่อมต่อ Firebase สำเร็จ! กดเมนูตั้งค่าเพื่ออัปโหลดข้อมูลตัวอย่างได้');
+                        }
+                    },
+                    error => {
+                        console.error('Firestore onSnapshot error:', error);
+                        updateConnectionBadge('offline');
+                        showToast('เชื่อมต่อ Firebase ไม่สำเร็จ สลับใช้ข้อมูลแคชชั่วคราว');
+                    }
+                );
+            } catch (err) {
+                console.error('Firebase init error:', err);
+                isFirebaseMode = false;
+                updateConnectionBadge('local');
+                loadPlotsLocal();
+            }
+        }
+
+        function saveSinglePlot(plot) {
+            if (isFirebaseMode && db) {
+                db.collection(FIREBASE_COLLECTION).doc(plot.id).set(plot).catch(err => {
+                    console.error('Save plot error:', err);
+                });
+            } else {
+                const idx = plotsData.findIndex(p => p.id === plot.id);
+                if (idx >= 0) plotsData[idx] = plot;
+                else plotsData.push(plot);
+                savePlotsLocal();
+                rebuildAllPlots3D();
+                updateDashboardStats();
+            }
+        }
+
+        function deleteSinglePlot(plotId) {
+            if (isFirebaseMode && db) {
+                db.collection(FIREBASE_COLLECTION).doc(plotId).delete().catch(err => {
+                    console.error('Delete plot error:', err);
+                });
+            } else {
+                plotsData = plotsData.filter(p => p.id !== plotId);
+                savePlotsLocal();
+                rebuildAllPlots3D();
+                updateDashboardStats();
+            }
+        }
+
+        function askSeedFirebase() {
+            toggleDataMenu();
+            showConfirmModal(
+                'อัปโหลดข้อมูลตัวอย่างขึ้น Firebase',
+                'ต้องการเพิ่มแปลงตัวอย่าง 12 แปลงขึ้นฐานข้อมูล Firebase Firestore หรือไม่?',
+                () => {
+                    if (!isFirebaseMode || !db) return;
+                    const batch = db.batch();
+                    getDemoPlots().forEach(p => {
+                        const ref = db.collection(FIREBASE_COLLECTION).doc(p.id);
+                        batch.set(ref, p);
+                    });
+                    batch.commit()
+                        .then(() => showToast('อัปโหลดข้อมูลตัวอย่าง 12 แปลงขึ้น Firebase แล้ว'))
+                        .catch(err => {
+                            console.error(err);
+                            showToast('เกิดข้อผิดพลาดในการอัปโหลดข้อมูล');
+                        });
+                }
+            );
+        }
+
+        // =========================================================================
+        // 5. THREE.JS SCENE & 6-RAI FARM MASTER PLAN BUILDER
+        // =========================================================================
+        function initThreeJS() {
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xdbeafe); // Soft sky blue
+            scene.fog = new THREE.FogExp2(0xdbeafe, 0.0022);
+
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 1, 500);
+            updateCameraTransform();
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            // Lighting
+            const hemiLight = new THREE.HemisphereLight(0xffffff, 0x4d7c0f, 0.75);
+            hemiLight.position.set(0, 80, 0);
+            scene.add(hemiLight);
+
+            const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
+            dirLight.position.set(55, 95, 50);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 2048;
+            dirLight.shadow.mapSize.height = 2048;
+            dirLight.shadow.camera.near = 10;
+            dirLight.shadow.camera.far = 250;
+            const d = 95;
+            dirLight.shadow.camera.left = -d;
+            dirLight.shadow.camera.right = d;
+            dirLight.shadow.camera.top = 55;
+            dirLight.shadow.camera.bottom = -55;
+            dirLight.shadow.bias = -0.0005;
+            scene.add(dirLight);
+
+            raycaster = new THREE.Raycaster();
+            pointer = new THREE.Vector2();
+
+            // Build the 6-Rai Farm Environment
+            buildFarmEnvironment();
+
+            // Invisible ground plane for placement raycasting
+            const planeGeo = new THREE.PlaneGeometry(160, 60);
+            planeGeo.rotateX(-Math.PI / 2);
+            groundPlane = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ visible: false }));
+            groundPlane.position.y = 0.35;
+            scene.add(groundPlane);
+
+            // Selection highlight ring
+            const ringGeo = new THREE.RingGeometry(1, 1.25, 32);
+            ringGeo.rotateX(-Math.PI / 2);
+            highlightRing = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide }));
+            highlightRing.visible = false;
+            highlightRing.position.y = 0.65;
+            scene.add(highlightRing);
+
+            // Build Zone Labels
+            initZoneLabels();
+
+            // Render existing plots
+            rebuildAllPlots3D();
+            updateDashboardStats();
+
+            // Bind Events
+            bindCanvasEvents(renderer.domElement);
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        // Helper to create flat extruded organic shapes on XZ plane
+        function createFlatShape(points, color, yPos = 0.1, depth = 0.25) {
+            const shape = new THREE.Shape();
+            points.forEach((p, idx) => {
+                // Shape uses (x, -z) so that after rotateX(-Math.PI/2) it maps to (x, z)
+                if (idx === 0) shape.moveTo(p[0], -p[1]);
+                else shape.lineTo(p[0], -p[1]);
+            });
+            shape.closePath();
+
+            const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
+            geo.rotateX(-Math.PI / 2);
+            const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.88, metalness: 0.05 });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.y = yPos;
+            mesh.receiveShadow = true;
+            return mesh;
+        }
+
+        function buildFarmEnvironment() {
+            // 1. Base Earth Platform (164 x 64)
+            const baseGeo = new THREE.BoxGeometry(164, 2, 64);
+            const baseMat = new THREE.MeshStandardMaterial({ color: 0x65a30d, roughness: 0.92 });
+            const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+            baseMesh.position.set(0, -1, 0);
+            baseMesh.receiveShadow = true;
+            scene.add(baseMesh);
+
+            // 2. Water System: L-shaped Reservoir (Left) + North Canal (Back)
+            const waterMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.18, metalness: 0.25 });
+            // Left reservoir
+            const leftPond = new THREE.Mesh(new THREE.BoxGeometry(20, 0.3, 46), waterMat);
+            leftPond.position.set(-68, 0.02, -3);
+            leftPond.receiveShadow = true;
+            scene.add(leftPond);
+            // North canal
+            const northCanal = new THREE.Mesh(new THREE.BoxGeometry(156, 0.3, 6), waterMat);
+            northCanal.position.set(0, 0.02, -23);
+            northCanal.receiveShadow = true;
+            scene.add(northCanal);
+
+            // 3. Three Iconic Interconnected Organic Ponds (Center-Front)
+            const pond1 = createFlatShape([
+                [-16, 10], [-8, 8], [-2, 11], [-3, 18], [-12, 20], [-18, 16]
+            ], 0x2563eb, 0.02, 0.18);
+            const pond2 = createFlatShape([
+                [0, 1], [6, -2], [12, 1], [13, 8], [6, 11], [0, 8]
+            ], 0x2563eb, 0.02, 0.18);
+            const pond3 = createFlatShape([
+                [15, 11], [26, 9], [38, 12], [41, 18], [32, 21], [17, 19]
+            ], 0x2563eb, 0.02, 0.18);
+            // Small bottom-right pond
+            const pond4 = createFlatShape([
+                [64, 19], [71, 18], [73, 23], [66, 24]
+            ], 0x2563eb, 0.02, 0.18);
+            scene.add(pond1, pond2, pond3, pond4);
+
+            // Bridges crossing between the 3 ponds
+            buildBridge(0, 12.5, 0.6);
+            buildBridge(13, 12.5, -0.6);
+
+            // 4. Roads & Central Entrance / Roundabout
+            const roadMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 });
+            // Front main road
+            const frontRoad = new THREE.Mesh(new THREE.BoxGeometry(156, 0.22, 4.5), roadMat);
+            frontRoad.position.set(0, 0.08, 26);
+            frontRoad.receiveShadow = true;
+            scene.add(frontRoad);
+            // Central entrance plaza & roundabout
+            const entrancePlaza = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 0.25, 24), roadMat);
+            entrancePlaza.position.set(6, 0.09, 21);
+            entrancePlaza.receiveShadow = true;
+            scene.add(entrancePlaza);
+
+            const innerRoundabout = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.2, 0.28, 24), new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.85 }));
+            innerRoundabout.position.set(-2, 0.1, 6);
+            innerRoundabout.receiveShadow = true;
+            scene.add(innerRoundabout);
+
+            // 5. Distinct Zones
+            // Left Dark Forest Zone (ป่า 3 อย่าง ประโยชน์ 4 อย่าง)
+            const forestLeft = createFlatShape([
+                [-55, -18], [-8, -18], [-8, 18], [-32, 19], [-55, 13]
+            ], 0x14532d, 0.05, 0.12);
+            scene.add(forestLeft);
+
+            // Organic Reddish-Brown Vegetable Farming Zone (โซนแปลงเกษตร ปลูกผัก)
+            const vegZone = createFlatShape([
+                [-48, -10], [-36, -12], [-22, -11], [-14, -6], [-16, 7], [-28, 11], [-44, 9], [-50, 2]
+            ], 0xb45309, 0.12, 0.15);
+            scene.add(vegZone);
+
+            // Adjacent Purple-Tinted Field Crops Zone (โซนพืชไร่)
+            const fieldZone = createFlatShape([
+                [-20, -12], [-10, -11], [-7, -2], [-12, 4], [-18, 2]
+            ], 0x6d28d9, 0.13, 0.15);
+            scene.add(fieldZone);
+
+            // Right Side Rice Paddies Zone (โซนนาข้าว) — Organic curved paddies with raised earthen bunds
+            const riceBase = createFlatShape([
+                [14, -18], [76, -18], [76, 22], [44, 22], [42, 10], [16, 8]
+            ], 0x84cc16, 0.05, 0.1);
+            scene.add(riceBase);
+
+            // Individual organic rice paddies with bunds
+            const ricePaddies = [
+                [[18, -15], [32, -16], [35, -8], [22, -7]],
+                [[37, -15], [50, -15], [52, -5], [39, -4]],
+                [[20, -4], [34, -3], [36, 4], [22, 5]],
+                [[54, -14], [70, -14], [72, -3], [56, -2]],
+                [[54, 1], [70, 2], [72, 12], [58, 13]]
+            ];
+            ricePaddies.forEach(pts => {
+                // Bund (earth rim)
+                scene.add(createFlatShape(pts, 0x78350f, 0.12, 0.16));
+                // Inner green paddy
+                const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+                const cz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+                const innerPts = pts.map(p => [cx + (p[0] - cx) * 0.86, cz + (p[1] - cz) * 0.86]);
+                scene.add(createFlatShape(innerPts, 0x4d7c0f, 0.18, 0.14));
+            });
+
+            // 6. Buildings
+            buildNetGreenhouse(-42, 16); // โรงเรือนผักกางมุ้ง
+            buildHouse(-47, -2, 6, 4, 0xdc2626); // โรงเรือนเก็บอุปกรณ์
+            buildHouse(-47, 4, 5, 4, 0xb91c1c); // บ้านพักอาศัย
+            buildHouse(-39, -15, 7, 3.5, 0x991b1b); // โรงเรือนเลี้ยงสัตว์
+            buildPavilion(-2, -13, 5.5); // ศาลาเรียนรู้
+            buildHouse(-3, 20, 5.5, 3.5, 0x0f766e); // ร้านค้าผลิตภัณฑ์
+            buildHouse(20, 20, 6, 3.2, 0x0284c7); // ห้องน้ำ
+            buildPavilion(53, 11, 4.5); // ศาลาพักผ่อน
+
+            // 7. Trees (Perimeter along north canal, left/right borders, and forest zones)
+            for (let x = -74; x <= 74; x += 8) {
+                buildTree(x, -28, 1.15);
+            }
+            for (let z = -22; z <= 22; z += 9) {
+                buildTree(-79, z, 1.0);
+                buildTree(79, z, 1.0);
+            }
+            // Forest zone trees
+            const forestCoords = [
+                [-52, -14], [-48, -16], [-32, -16], [-24, -16], [-16, -16],
+                [-52, 12], [-30, 16], [-24, 16], [44, 4], [48, 2], [62, -16], [68, -16]
+            ];
+            forestCoords.forEach(([tx, tz]) => buildTree(tx, tz, 0.95));
+        }
+
+        function buildBridge(x, z, rotY) {
+            const g = new THREE.Group();
+            const deck = new THREE.Mesh(
+                new THREE.BoxGeometry(6, 0.35, 2.2),
+                new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 })
+            );
+            deck.position.y = 0.55;
+            deck.castShadow = true;
+            g.add(deck);
+            g.position.set(x, 0, z);
+            g.rotation.y = rotY;
+            scene.add(g);
+        }
+
+        function buildNetGreenhouse(x, z) {
+            const g = new THREE.Group();
+            const archGeo = new THREE.CylinderGeometry(2.2, 2.2, 11, 16, 1, false, 0, Math.PI);
+            archGeo.rotateZ(Math.PI / 2);
+            const archMat = new THREE.MeshStandardMaterial({
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0.78,
+                roughness: 0.3
+            });
+            const mesh = new THREE.Mesh(archGeo, archMat);
+            mesh.position.y = 0.2;
+            mesh.castShadow = true;
+            g.add(mesh);
+            g.position.set(x, 0, z);
+            g.rotation.y = -0.18;
+            scene.add(g);
+        }
+
+        function buildHouse(x, z, w, d, roofColor) {
+            const g = new THREE.Group();
+            const wall = new THREE.Mesh(
+                new THREE.BoxGeometry(w, 2.2, d),
+                new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.8 })
+            );
+            wall.position.y = 1.2;
+            wall.castShadow = true;
+            wall.receiveShadow = true;
+            g.add(wall);
+
+            const roof = new THREE.Mesh(
+                new THREE.ConeGeometry(Math.max(w, d) * 0.78, 1.8, 4),
+                new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.7 })
+            );
+            roof.position.y = 3.1;
+            roof.rotation.y = Math.PI / 4;
+            roof.castShadow = true;
+            g.add(roof);
+
+            g.position.set(x, 0, z);
+            scene.add(g);
+        }
+
+        function buildPavilion(x, z, size) {
+            const g = new THREE.Group();
+            const base = new THREE.Mesh(
+                new THREE.BoxGeometry(size, 0.4, size),
+                new THREE.MeshStandardMaterial({ color: 0xd6d3d1 })
+            );
+            base.position.y = 0.3;
+            g.add(base);
+
+            const roof = new THREE.Mesh(
+                new THREE.ConeGeometry(size * 0.8, 2.0, 4),
+                new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.7 })
+            );
+            roof.position.y = 3.0;
+            roof.rotation.y = Math.PI / 4;
+            roof.castShadow = true;
+            g.add(roof);
+
+            g.position.set(x, 0, z);
+            scene.add(g);
+        }
+
+        function buildTree(x, z, scale = 1) {
+            const g = new THREE.Group();
+            const trunk = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.28 * scale, 0.4 * scale, 1.8 * scale, 6),
+                new THREE.MeshStandardMaterial({ color: 0x78350f })
+            );
+            trunk.position.y = 0.9 * scale;
+            trunk.castShadow = true;
+            g.add(trunk);
+
+            const leaves = new THREE.Mesh(
+                new THREE.DodecahedronGeometry(1.6 * scale, 0),
+                new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.85 })
+            );
+            leaves.position.y = 2.6 * scale;
+            leaves.castShadow = true;
+            g.add(leaves);
+
+            g.position.set(x, 0, z);
+            scene.add(g);
+        }
+
+        // =========================================================================
+        // 6. 3D PLOT RENDERER (Rectangle & Circle + Stylized Crops + Status Beacon)
+        // =========================================================================
+        function createPlot3D(plot) {
+            const group = new THREE.Group();
+            group.userData = { plotId: plot.id };
+
+            const statusInfo = computePlotStatus(plot);
+            const crop = getCropById(plot.cropId);
+
+            // 1. Status Border Base
+            const borderMat = new THREE.MeshStandardMaterial({ color: statusInfo.colorHex, roughness: 0.5 });
+            const soilMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.95 });
+
+            if (plot.shape === 'circle') {
+                const r = plot.diameter / 2;
+                const borderMesh = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.25, r + 0.3, 0.35, 28), borderMat);
+                borderMesh.position.y = 0.25;
+                borderMesh.castShadow = true;
+                borderMesh.receiveShadow = true;
+                group.add(borderMesh);
+
+                const soilMesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.42, 28), soilMat);
+                soilMesh.position.y = 0.28;
+                soilMesh.receiveShadow = true;
+                group.add(soilMesh);
+
+                // Stylized crops inside circle
+                if (crop.id !== 'empty') {
+                    const plantMat = new THREE.MeshStandardMaterial({ color: crop.color, roughness: 0.7 });
+                    const count = Math.min(12, Math.max(4, Math.floor(r * 2.5)));
+                    for (let i = 0; i < count; i++) {
+                        const angle = (i / count) * Math.PI * 2;
+                        const rad = r * 0.55;
+                        const plant = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), plantMat);
+                        plant.position.set(Math.cos(angle) * rad, 0.7, Math.sin(angle) * rad);
+                        plant.castShadow = true;
+                        group.add(plant);
+                    }
+                    const centerPlant = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55, 0), plantMat);
+                    centerPlant.position.set(0, 0.75, 0);
+                    group.add(centerPlant);
+                }
+
+                // Ready-to-harvest pulsing beacon
+                if (statusInfo.status === 'ready') {
+                    const beaconGeo = new THREE.RingGeometry(r + 0.4, r + 0.85, 28);
+                    beaconGeo.rotateX(-Math.PI / 2);
+                    const beaconMat = new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
+                    const beacon = new THREE.Mesh(beaconGeo, beaconMat);
+                    beacon.position.y = 0.55;
+                    group.add(beacon);
+                    pulsingBeacons.push(beacon);
+                }
+            } else {
+                // Rectangle Plot
+                const w = plot.width;
+                const l = plot.length;
+                const borderMesh = new THREE.Mesh(new THREE.BoxGeometry(w + 0.45, 0.35, l + 0.45), borderMat);
+                borderMesh.position.y = 0.25;
+                borderMesh.castShadow = true;
+                borderMesh.receiveShadow = true;
+                group.add(borderMesh);
+
+                const soilMesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.42, l), soilMat);
+                soilMesh.position.y = 0.28;
+                soilMesh.receiveShadow = true;
+                group.add(soilMesh);
+
+                // Stylized crop rows
+                if (crop.id !== 'empty') {
+                    const plantMat = new THREE.MeshStandardMaterial({ color: crop.color, roughness: 0.7 });
+                    const rows = Math.max(1, Math.min(4, Math.floor(w / 1.4)));
+                    const rowHeight = crop.plantStyle === 'tall' ? 1.1 : (crop.plantStyle === 'rice' ? 0.65 : 0.45);
+                    for (let i = 0; i < rows; i++) {
+                        const offsetX = -w / 2 + (w / (rows + 1)) * (i + 1);
+                        const rowMesh = new THREE.Mesh(new THREE.BoxGeometry(0.55, rowHeight, l * 0.86), plantMat);
+                        rowMesh.position.set(offsetX, 0.5 + rowHeight / 2, 0);
+                        rowMesh.castShadow = true;
+                        group.add(rowMesh);
+                    }
+                }
+
+                // Ready-to-harvest pulsing beacon
+                if (statusInfo.status === 'ready') {
+                    const maxR = Math.max(w, l) * 0.58;
+                    const beaconGeo = new THREE.RingGeometry(maxR, maxR + 0.45, 24);
+                    beaconGeo.rotateX(-Math.PI / 2);
+                    const beaconMat = new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
+                    const beacon = new THREE.Mesh(beaconGeo, beaconMat);
+                    beacon.position.y = 0.55;
+                    group.add(beacon);
+                    pulsingBeacons.push(beacon);
+                }
+
+                group.rotation.y = THREE.MathUtils.degToRad(plot.rotation || 0);
+            }
+
+            group.position.set(plot.x, 0.15, plot.z);
+            return group;
+        }
+
+        function rebuildAllPlots3D() {
+            plotMeshes.forEach(mesh => scene.remove(mesh));
+            plotMeshes.clear();
+            pulsingBeacons = [];
+
+            plotsData.forEach(plot => {
+                const mesh = createPlot3D(plot);
+                scene.add(mesh);
+                plotMeshes.set(plot.id, mesh);
+            });
+            updateHighlightRing();
+        }
+
+        function updateHighlightRing() {
+            if (!selectedPlotId || !plotMeshes.has(selectedPlotId)) {
+                highlightRing.visible = false;
+                return;
+            }
+            const plot = plotsData.find(p => p.id === selectedPlotId);
+            if (!plot) return;
+            const r = plot.shape === 'circle' ? plot.diameter / 2 + 0.6 : Math.max(plot.width, plot.length) * 0.62;
+            highlightRing.scale.set(r, r, 1);
+            highlightRing.position.set(plot.x, 0.65, plot.z);
+            highlightRing.visible = true;
+        }
+
+        // =========================================================================
+        // 7. GHOST PREVIEW FOR STEP 3 PLACEMENT MODE
+        // =========================================================================
+        function rebuildGhostPreview() {
+            if (ghostGroup) {
+                scene.remove(ghostGroup);
+                ghostGroup = null;
+            }
+            ghostGroup = new THREE.Group();
+            const mat = new THREE.MeshBasicMaterial({
+                color: 0x10b981,
+                transparent: true,
+                opacity: 0.55
+            });
+            const wireMat = new THREE.MeshBasicMaterial({
+                color: 0xffffff,
+                wireframe: true
+            });
+
+            if (draftPlot.shape === 'circle') {
+                const r = draftPlot.diameter / 2;
+                const geo = new THREE.CylinderGeometry(r, r, 0.5, 28);
+                ghostGroup.add(new THREE.Mesh(geo, mat));
+                ghostGroup.add(new THREE.Mesh(geo, wireMat));
+            } else {
+                const geo = new THREE.BoxGeometry(draftPlot.width, 0.5, draftPlot.length);
+                ghostGroup.add(new THREE.Mesh(geo, mat));
+                ghostGroup.add(new THREE.Mesh(geo, wireMat));
+                ghostGroup.rotation.y = THREE.MathUtils.degToRad(draftPlot.rotation || 0);
+            }
+            ghostGroup.visible = false;
+            ghostGroup.position.y = 0.5;
+            scene.add(ghostGroup);
+        }
+
+        // =========================================================================
+        // 8. CAMERA CONTROLS (Mouse + Touch + Presets)
+        // =========================================================================
+        function updateCameraTransform() {
+            camState.target.lerp(camState.desiredTarget, 0.12);
+            camState.spherical.radius += (camState.desiredSpherical.radius - camState.spherical.radius) * 0.12;
+            camState.spherical.phi += (camState.desiredSpherical.phi - camState.spherical.phi) * 0.12;
+            camState.spherical.theta += (camState.desiredSpherical.theta - camState.spherical.theta) * 0.12;
+
+            const offset = new THREE.Vector3().setFromSpherical(camState.spherical);
+            camera.position.copy(camState.target).add(offset);
+            camera.lookAt(camState.target);
+        }
+
+        function setCameraPreset(preset) {
+            if (preset === 'overview') {
+                camState.desiredTarget.set(0, 0, 2);
+                camState.desiredSpherical.set(118, 0.95, 0.05);
+            } else if (preset === 'top') {
+                camState.desiredTarget.set(0, 0, 0);
+                camState.desiredSpherical.set(130, 0.08, 0.001);
+            } else if (preset === 'veg') {
+                camState.desiredTarget.set(-30, 0, 0);
+                camState.desiredSpherical.set(45, 0.78, 0.1);
+            } else if (preset === 'rice') {
+                camState.desiredTarget.set(42, 0, -4);
+                camState.desiredSpherical.set(55, 0.82, -0.15);
+            }
+        }
+
+        function focusCameraOnPlot(plot) {
+            camState.desiredTarget.set(plot.x, 0, plot.z);
+            camState.desiredSpherical.set(32, 0.75, camState.desiredSpherical.theta);
+        }
+
+        function bindCanvasEvents(dom) {
+            dom.addEventListener('contextmenu', e => e.preventDefault());
+
+            // Mouse Down
+            dom.addEventListener('mousedown', e => {
+                camState.pointerDownPos = { x: e.clientX, y: e.clientY };
+                if (e.button === 2 || e.shiftKey) {
+                    camState.isPanning = true;
+                } else if (e.button === 0) {
+                    camState.isDragging = true;
+                }
+                camState.dragStart = { x: e.clientX, y: e.clientY };
+            });
+
+            // Mouse Move
+            window.addEventListener('mousemove', e => {
+                updatePointerNDC(e.clientX, e.clientY);
+
+                if (isPlacementMode && ghostGroup) {
+                    const hit = raycastGround();
+                    if (hit) {
+                        ghostGroup.position.set(hit.x, 0.5, hit.z);
+                        ghostGroup.visible = true;
+                    }
+                }
+
+                if (!camState.isDragging && !camState.isPanning) return;
+                const dx = e.clientX - camState.dragStart.x;
+                const dy = e.clientY - camState.dragStart.y;
+                camState.dragStart = { x: e.clientX, y: e.clientY };
+
+                if (camState.isPanning) {
+                    panCamera(dx, dy);
+                } else if (camState.isDragging) {
+                    camState.desiredSpherical.theta -= dx * 0.006;
+                    camState.desiredSpherical.phi = Math.max(0.08, Math.min(1.42, camState.desiredSpherical.phi - dy * 0.006));
+                }
+            });
+
+            // Mouse Up (Click detection)
+            window.addEventListener('mouseup', e => {
+                const dist = Math.hypot(e.clientX - camState.pointerDownPos.x, e.clientY - camState.pointerDownPos.y);
+                camState.isDragging = false;
+                camState.isPanning = false;
+                if (dist < 6 && e.target === dom) {
+                    handleCanvasTap(e.clientX, e.clientY);
+                }
+            });
+
+            // Wheel Zoom
+            dom.addEventListener('wheel', e => {
+                e.preventDefault();
+                camState.desiredSpherical.radius = Math.max(20, Math.min(180, camState.desiredSpherical.radius + e.deltaY * 0.08));
+            }, { passive: false });
+
+            // Touch Events
+            dom.addEventListener('touchstart', e => {
+                if (e.touches.length === 1) {
+                    camState.isDragging = true;
+                    camState.pointerDownPos = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+                    camState.dragStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+                } else if (e.touches.length === 2) {
+                    camState.isDragging = false;
+                    camState.pinchStartDist = Math.hypot(
+                        e.touches[0].clientX - e.touches[1].clientX,
+                        e.touches[0].clientY - e.touches[1].clientY
+                    );
+                    camState.pinchStartRadius = camState.desiredSpherical.radius;
+                }
+            }, { passive: false });
+
+            dom.addEventListener('touchmove', e => {
+                e.preventDefault();
+                if (e.touches.length === 1 && camState.isDragging) {
+                    const dx = e.touches[0].clientX - camState.dragStart.x;
+                    const dy = e.touches[0].clientY - camState.dragStart.y;
+                    camState.dragStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+                    camState.desiredSpherical.theta -= dx * 0.007;
+                    camState.desiredSpherical.phi = Math.max(0.08, Math.min(1.42, camState.desiredSpherical.phi - dy * 0.007));
+                } else if (e.touches.length === 2) {
+                    const dist = Math.hypot(
+                        e.touches[0].clientX - e.touches[1].clientX,
+                        e.touches[0].clientY - e.touches[1].clientY
+                    );
+                    const scale = camState.pinchStartDist / Math.max(10, dist);
+                    camState.desiredSpherical.radius = Math.max(20, Math.min(180, camState.pinchStartRadius * scale));
+                }
+            }, { passive: false });
+
+            dom.addEventListener('touchend', e => {
+                if (e.changedTouches.length === 1 && camState.isDragging) {
+                    const t = e.changedTouches[0];
+                    const dist = Math.hypot(t.clientX - camState.pointerDownPos.x, t.clientY - camState.pointerDownPos.y);
+                    if (dist < 10) {
+                        handleCanvasTap(t.clientX, t.clientY);
+                    }
+                }
+                camState.isDragging = false;
+            });
+        }
+
+        function panCamera(dx, dy) {
+            const panSpeed = camState.desiredSpherical.radius * 0.0014;
+            const forward = new THREE.Vector3();
+            camera.getWorldDirection(forward);
+            forward.y = 0;
+            forward.normalize();
+            const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+
+            camState.desiredTarget.addScaledVector(right, -dx * panSpeed);
+            camState.desiredTarget.addScaledVector(forward, dy * panSpeed);
+            camState.desiredTarget.x = Math.max(-75, Math.min(75, camState.desiredTarget.x));
+            camState.desiredTarget.z = Math.max(-30, Math.min(30, camState.desiredTarget.z));
+        }
+
+        function updatePointerNDC(clientX, clientY) {
+            pointer.x = (clientX / window.innerWidth) * 2 - 1;
+            pointer.y = -(clientY / window.innerHeight) * 2 + 1;
+        }
+
+        function raycastGround() {
+            raycaster.setFromCamera(pointer, camera);
+            const hits = raycaster.intersectObject(groundPlane);
+            return hits.length > 0 ? hits[0].point : null;
+        }
+
+        function handleCanvasTap(clientX, clientY) {
+            updatePointerNDC(clientX, clientY);
+            raycaster.setFromCamera(pointer, camera);
+
+            // If in Placement Mode -> Place new plot!
+            if (isPlacementMode) {
+                const hit = raycastGround();
+                if (hit) {
+                    placeDraftPlotAt(hit.x, hit.z);
+                }
+                return;
+            }
+
+            // Otherwise check if user clicked an existing 3D plot
+            const allPlotGroups = Array.from(plotMeshes.values());
+            const hits = raycaster.intersectObjects(allPlotGroups, true);
+            if (hits.length > 0) {
+                let obj = hits[0].object;
+                while (obj && !obj.userData.plotId) {
+                    obj = obj.parent;
+                }
+                if (obj && obj.userData.plotId) {
+                    openPlotDetail(obj.userData.plotId);
+                    return;
+                }
+            }
+        }
+
+        // =========================================================================
+        // 9. ZONE LABELS PROJECTION
+        // =========================================================================
+        function initZoneLabels() {
+            const layer = document.getElementById('zone-labels-layer');
+            layer.innerHTML = '';
+            zoneLabelElements = ZONE_LABELS.map(item => {
+                const el = document.createElement('div');
+                el.className = 'zone-label';
+                el.textContent = item.text;
+                layer.appendChild(el);
+                return { el, pos: item.pos };
+            });
+        }
+
+        function updateZoneLabels() {
+            const layer = document.getElementById('zone-labels-layer');
+            if (!showZoneLabels) {
+                layer.style.display = 'none';
+                return;
+            }
+            layer.style.display = 'block';
+
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            zoneLabelElements.forEach(({ el, pos }) => {
+                const v = pos.clone().project(camera);
+                if (v.z > 1) {
+                    el.style.opacity = '0';
+                    return;
+                }
+                const x = (v.x * 0.5 + 0.5) * w;
+                const y = (-v.y * 0.5 + 0.5) * h;
+                el.style.left = `${x}px`;
+                el.style.top = `${y}px`;
+                el.style.opacity = '1';
+            });
+        }
+
+        function toggleZoneLabels() {
+            showZoneLabels = !showZoneLabels;
+            const btn = document.getElementById('btn-toggle-labels');
+            btn.textContent = showZoneLabels ? '🏷️ ป้ายโซน: เปิด' : '🏷️ ป้ายโซน: ปิด';
+            btn.className = showZoneLabels
+                ? 'px-3 py-1.5 rounded-xl text-xs font-medium bg-emerald-100 text-emerald-800 whitespace-nowrap transition'
+                : 'px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-100 text-slate-500 whitespace-nowrap transition';
+        }
+
+        // =========================================================================
+        // 10. STEP-BY-STEP ADD PLOT WIZARD LOGIC
+        // =========================================================================
+        function populateCropSelects() {
+            const selects = [document.getElementById('input-crop-type'), document.getElementById('edit-crop-type')];
+            selects.forEach(sel => {
+                sel.innerHTML = '';
+                CROPS_DB.forEach(c => {
+                    const opt = document.createElement('option');
+                    opt.value = c.id;
+                    opt.textContent = c.days > 0 ? `${c.name} (${c.days} วัน)` : c.name;
+                    sel.appendChild(opt);
+                });
+            });
+        }
+
+        function openAddPlotWizard() {
+            closePlotDetail();
+            finishPlacementMode();
+            wizardStep = 1;
+            const nextNum = String(plotsData.length + 1).padStart(2, '0');
+            document.getElementById('input-plot-name').value = `แปลงผัก-${nextNum}`;
+            document.getElementById('input-plant-date').value = getTodayISO();
+            document.getElementById('input-crop-type').value = 'kale';
+            updateDimensionUI();
+            updateHarvestPreview();
+            renderWizardStep();
+            document.getElementById('add-plot-wizard').classList.remove('hidden');
+        }
+
+        function closeAddPlotWizard() {
+            document.getElementById('add-plot-wizard').classList.add('hidden');
+            finishPlacementMode();
+        }
+
+        function selectPlotShape(shape) {
+            draftPlot.shape = shape;
+            const rectBtn = document.getElementById('shape-btn-rect');
+            const circBtn = document.getElementById('shape-btn-circle');
+            const rectCtrl = document.getElementById('rect-controls');
+            const circCtrl = document.getElementById('circle-controls');
+
+            if (shape === 'rectangle') {
+                rectBtn.className = 'p-3 rounded-2xl border-2 border-emerald-600 bg-emerald-50 text-emerald-800 flex flex-col items-center gap-1.5 transition';
+                circBtn.className = 'p-3 rounded-2xl border-2 border-slate-200 bg-white text-slate-600 flex flex-col items-center gap-1.5 transition';
+                rectCtrl.classList.remove('hidden');
+                circCtrl.classList.add('hidden');
+            } else {
+                circBtn.className = 'p-3 rounded-2xl border-2 border-emerald-600 bg-emerald-50 text-emerald-800 flex flex-col items-center gap-1.5 transition';
+                rectBtn.className = 'p-3 rounded-2xl border-2 border-slate-200 bg-white text-slate-600 flex flex-col items-center gap-1.5 transition';
+                circCtrl.classList.remove('hidden');
+                rectCtrl.classList.add('hidden');
+            }
+            updateDimensionUI();
+        }
+
+        function updateDimensionUI() {
+            draftPlot.width = parseFloat(document.getElementById('input-width').value);
+            draftPlot.length = parseFloat(document.getElementById('input-length').value);
+            draftPlot.rotation = parseInt(document.getElementById('input-rotation').value, 10);
+            draftPlot.diameter = parseFloat(document.getElementById('input-diameter').value);
+
+            document.getElementById('val-width').textContent = `${draftPlot.width} ม.`;
+            document.getElementById('val-length').textContent = `${draftPlot.length} ม.`;
+            document.getElementById('val-rotation').textContent = `${draftPlot.rotation}°`;
+            document.getElementById('val-diameter').textContent = `${draftPlot.diameter} ม.`;
+            document.getElementById('val-area').textContent = `${computeArea(draftPlot)} ตร.ม.`;
+        }
+
+        function updateHarvestPreview() {
+            const cropId = document.getElementById('input-crop-type').value;
+            const dateStr = document.getElementById('input-plant-date').value;
+            const crop = getCropById(cropId);
+            const dateGroup = document.getElementById('planting-date-group');
+
+            if (crop.id === 'empty') {
+                dateGroup.classList.add('opacity-50', 'pointer-events-none');
+                document.getElementById('preview-harvest-date').textContent = 'ยังไม่ได้เพาะปลูก (แปลงว่าง)';
+                document.getElementById('preview-harvest-days').textContent = 'สามารถบันทึกการปลูกภายหลังได้';
+                return;
+            }
+            dateGroup.classList.remove('opacity-50', 'pointer-events-none');
+            if (!dateStr) return;
+
+            const start = new Date(dateStr + 'T00:00:00');
+            const harvest = new Date(start);
+            harvest.setDate(harvest.getDate() + crop.days);
+            const iso = `${harvest.getFullYear()}-${String(harvest.getMonth() + 1).padStart(2, '0')}-${String(harvest.getDate()).padStart(2, '0')}`;
+
+            document.getElementById('preview-harvest-date').textContent = formatThaiDate(iso);
+            document.getElementById('preview-harvest-days').textContent = `อายุการเก็บเกี่ยว ${crop.days} วัน`;
+        }
+
+        function renderWizardStep() {
+            [1, 2, 3].forEach(s => {
+                document.getElementById(`wizard-step-${s}`).classList.toggle('hidden', s !== wizardStep);
+                const ind = document.getElementById(`step-ind-${s}`);
+                if (s === wizardStep) {
+                    ind.className = 'flex-1 text-center py-1 rounded-lg text-xs font-semibold bg-emerald-600 text-white';
+                } else if (s < wizardStep) {
+                    ind.className = 'flex-1 text-center py-1 rounded-lg text-xs font-semibold bg-emerald-100 text-emerald-700';
+                } else {
+                    ind.className = 'flex-1 text-center py-1 rounded-lg text-xs font-medium bg-slate-200 text-slate-600';
+                }
+            });
+
+            const subtitles = [
+                'ขั้นตอนที่ 1 จาก 3: เลือกรูปทรงและขนาด',
+                'ขั้นตอนที่ 2 จาก 3: ข้อมูลพืชและวันที่ปลูก',
+                'ขั้นตอนที่ 3 จาก 3: วางตำแหน่งบนผัง 3D'
+            ];
+            document.getElementById('wizard-subtitle').textContent = subtitles[wizardStep - 1];
+            document.getElementById('btn-wizard-prev').classList.toggle('hidden', wizardStep === 1);
+            document.getElementById('btn-wizard-next').classList.toggle('hidden', wizardStep === 3);
+            document.getElementById('btn-wizard-start-place').classList.toggle('hidden', wizardStep !== 3);
+
+            if (wizardStep === 3) {
+                draftPlot.name = document.getElementById('input-plot-name').value.trim() || `แปลงเกษตร-${plotsData.length + 1}`;
+                draftPlot.cropId = document.getElementById('input-crop-type').value;
+                draftPlot.plantDate = document.getElementById('input-plant-date').value;
+
+                const crop = getCropById(draftPlot.cropId);
+                document.getElementById('summary-name').textContent = draftPlot.name;
+                document.getElementById('summary-shape').textContent = draftPlot.shape === 'circle'
+                    ? `วงกลม Ø${draftPlot.diameter} ม. (${computeArea(draftPlot)} ตร.ม.)`
+                    : `สี่เหลี่ยม ${draftPlot.width}×${draftPlot.length} ม. (${computeArea(draftPlot)} ตร.ม.)`;
+                document.getElementById('summary-crop').textContent = crop.name;
+            }
+        }
+
+        function wizardNextStep() {
+            if (wizardStep < 3) {
+                wizardStep++;
+                renderWizardStep();
+            }
+        }
+
+        function wizardPrevStep() {
+            if (wizardStep > 1) {
+                wizardStep--;
+                renderWizardStep();
+            }
+        }
+
+        function enterPlacementMode() {
+            isPlacementMode = true;
+            document.getElementById('add-plot-wizard').classList.add('hidden');
+            document.getElementById('placement-banner').classList.remove('hidden');
+            document.getElementById('placement-preview-name').textContent = draftPlot.name;
+            document.getElementById('canvas-container').classList.add('placement-cursor');
+            rebuildGhostPreview();
+            showToast('แตะหรือคลิกบนพื้นที่ 3D เพื่อวางแปลงเกษตร');
+        }
+
+        function finishPlacementMode() {
+            isPlacementMode = false;
+            document.getElementById('placement-banner').classList.add('hidden');
+            document.getElementById('canvas-container').classList.remove('placement-cursor');
+            if (ghostGroup) {
+                scene.remove(ghostGroup);
+                ghostGroup = null;
+            }
+        }
+
+        function placeDraftPlotAt(x, z) {
+            const newPlot = {
+                id: 'plot_' + Date.now(),
+                name: draftPlot.name,
+                shape: draftPlot.shape,
+                width: draftPlot.width,
+                length: draftPlot.length,
+                rotation: draftPlot.rotation,
+                diameter: draftPlot.diameter,
+                cropId: draftPlot.cropId,
+                plantDate: draftPlot.cropId === 'empty' ? '' : draftPlot.plantDate,
+                x: Number(x.toFixed(2)),
+                z: Number(z.toFixed(2))
+            };
+            saveSinglePlot(newPlot);
+            showToast(`วาง "${newPlot.name}" เรียบร้อยแล้ว! (คลิกวางต่อหรือกดเสร็จสิ้น)`);
+
+            // Auto-increment name for continuous placement
+            const nextNum = String(plotsData.length + 1).padStart(2, '0');
+            draftPlot.name = `แปลงผัก-${nextNum}`;
+            document.getElementById('placement-preview-name').textContent = draftPlot.name;
+        }
+
+        // =========================================================================
+        // 11. PLOT DETAIL, EDIT & DELETE
+        // =========================================================================
+        function openPlotDetail(plotId) {
+            const plot = plotsData.find(p => p.id === plotId);
+            if (!plot) return;
+            selectedPlotId = plotId;
+            updateHighlightRing();
+
+            const statusInfo = computePlotStatus(plot);
+            const crop = getCropById(plot.cropId);
+
+            document.getElementById('detail-plot-name').textContent = plot.name;
+            const badge = document.getElementById('detail-status-badge');
+            badge.textContent = statusInfo.label;
+            badge.className = `inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full mb-1 ${statusInfo.badgeClass}`;
+
+            document.getElementById('detail-crop-name').textContent = crop.name;
+            document.getElementById('detail-shape-area').textContent = plot.shape === 'circle'
+                ? `วงกลม • ${computeArea(plot)} ตร.ม.`
+                : `สี่เหลี่ยม • ${computeArea(plot)} ตร.ม.`;
+
+            document.getElementById('detail-plant-date').textContent = formatThaiDate(plot.plantDate);
+            document.getElementById('detail-harvest-date').textContent = formatThaiDate(statusInfo.harvestDateISO);
+
+            const daysEl = document.getElementById('detail-days-left');
+            if (statusInfo.status === 'empty') {
+                daysEl.textContent = '-';
+                daysEl.className = 'font-bold text-slate-500';
+            } else if (statusInfo.daysLeft <= 0) {
+                daysEl.textContent = statusInfo.daysLeft === 0 ? 'ครบกำหนดวันนี้!' : `เลยกำหนด ${Math.abs(statusInfo.daysLeft)} วัน`;
+                daysEl.className = 'font-bold text-red-600';
+            } else {
+                daysEl.textContent = `อีก ${statusInfo.daysLeft} วัน`;
+                daysEl.className = statusInfo.status === 'near' ? 'font-bold text-amber-600' : 'font-bold text-emerald-600';
+            }
+
+            document.getElementById('detail-progress-pct').textContent = `${statusInfo.progress}%`;
+            const bar = document.getElementById('detail-progress-bar');
+            bar.style.width = `${statusInfo.progress}%`;
+            bar.className = `h-full rounded-full transition-all duration-300 ${
+                statusInfo.status === 'ready' ? 'bg-red-500' :
+                statusInfo.status === 'near' ? 'bg-amber-500' : 'bg-emerald-500'
+            }`;
+
+            document.getElementById('btn-mark-harvested').classList.toggle('hidden', statusInfo.status === 'empty');
+            document.getElementById('detail-view-mode').classList.remove('hidden');
+            document.getElementById('detail-edit-mode').classList.add('hidden');
+            document.getElementById('plot-detail-drawer').classList.remove('hidden');
+        }
+
+        function closePlotDetail() {
+            selectedPlotId = null;
+            updateHighlightRing();
+            document.getElementById('plot-detail-drawer').classList.add('hidden');
+        }
+
+        function openEditMode() {
+            const plot = plotsData.find(p => p.id === selectedPlotId);
+            if (!plot) return;
+            document.getElementById('edit-plot-name').value = plot.name;
+            document.getElementById('edit-crop-type').value = plot.cropId;
+            document.getElementById('edit-plant-date').value = plot.plantDate || getTodayISO();
+            document.getElementById('detail-view-mode').classList.add('hidden');
+            document.getElementById('detail-edit-mode').classList.remove('hidden');
+        }
+
+        function cancelEditMode() {
+            document.getElementById('detail-edit-mode').classList.add('hidden');
+            document.getElementById('detail-view-mode').classList.remove('hidden');
+        }
+
+        function savePlotEdit() {
+            const plot = plotsData.find(p => p.id === selectedPlotId);
+            if (!plot) return;
+            const updated = {
+                ...plot,
+                name: document.getElementById('edit-plot-name').value.trim() || plot.name,
+                cropId: document.getElementById('edit-crop-type').value,
+                plantDate: document.getElementById('edit-crop-type').value === 'empty' ? '' : document.getElementById('edit-plant-date').value
+            };
+            saveSinglePlot(updated);
+            openPlotDetail(updated.id);
+            showToast('บันทึกการแก้ไขเรียบร้อยแล้ว');
+        }
+
+        function markPlotHarvested() {
+            const plot = plotsData.find(p => p.id === selectedPlotId);
+            if (!plot) return;
+            const updated = { ...plot, cropId: 'empty', plantDate: '' };
+            saveSinglePlot(updated);
+            openPlotDetail(updated.id);
+            showToast(`บันทึกการเก็บเกี่ยว "${updated.name}" แล้ว`);
+        }
+
+        function askDeletePlot() {
+            const plot = plotsData.find(p => p.id === selectedPlotId);
+            if (!plot) return;
+            showConfirmModal('ลบแปลงเกษตร', `ต้องการลบ "${plot.name}" ออกจากผัง 3D หรือไม่?`, () => {
+                deleteSinglePlot(plot.id);
+                closePlotDetail();
+                showToast(`ลบ "${plot.name}" แล้ว`);
+            });
+        }
+
+        // =========================================================================
+        // 12. DASHBOARD STATS, HARVEST MODAL & DATA EXPORT/IMPORT
+        // =========================================================================
+        function updateDashboardStats() {
+            let growing = 0, near = 0, ready = 0;
+            plotsData.forEach(p => {
+                const st = computePlotStatus(p).status;
+                if (st === 'growing') growing++;
+                else if (st === 'near') near++;
+                else if (st === 'ready') ready++;
+            });
+            document.getElementById('stat-total').textContent = plotsData.length;
+            document.getElementById('stat-growing').textContent = growing;
+            document.getElementById('stat-near').textContent = near;
+            document.getElementById('stat-ready').textContent = ready;
+
+            const alertBtn = document.getElementById('btn-harvest-alert');
+            if (ready > 0) alertBtn.classList.add('pulse-alert');
+            else alertBtn.classList.remove('pulse-alert');
+        }
+
+        function openHarvestModal() {
+            const listEl = document.getElementById('harvest-list');
+            listEl.innerHTML = '';
+            const readyPlots = plotsData.filter(p => computePlotStatus(p).status === 'ready');
+
+            if (readyPlots.length === 0) {
+                listEl.innerHTML = '<div class="text-center py-8 text-xs text-slate-500">ยังไม่มีแปลงที่ถึงกำหนดเก็บเกี่ยวในวันนี้</div>';
+            } else {
+                readyPlots.forEach(p => {
+                    const crop = getCropById(p.cropId);
+                    const st = computePlotStatus(p);
+                    const btn = document.createElement('button');
+                    btn.className = 'w-full text-left p-3 rounded-2xl bg-red-50 hover:bg-red-100 border border-red-200 flex items-center justify-between transition';
+                    btn.innerHTML = `
+                        <div>
+                            <div class="text-sm font-bold text-slate-800">${p.name}</div>
+                            <div class="text-xs text-slate-600">${crop.name} • ครบกำหนด ${formatThaiDate(st.harvestDateISO)}</div>
+                        </div>
+                        <span class="text-xs font-bold text-red-600 bg-white px-2.5 py-1 rounded-xl shadow-sm">ดูแปลง →</span>
+                    `;
+                    btn.onclick = () => {
+                        closeHarvestModal();
+                        focusCameraOnPlot(p);
+                        openPlotDetail(p.id);
+                    };
+                    listEl.appendChild(btn);
+                });
+            }
+            document.getElementById('harvest-modal').classList.remove('hidden');
+        }
+
+        function closeHarvestModal() {
+            document.getElementById('harvest-modal').classList.add('hidden');
+        }
+
+        function toggleDataMenu() {
+            document.getElementById('data-menu').classList.toggle('hidden');
+        }
+
+        function exportDataJSON() {
+            toggleDataMenu();
+            const blob = new Blob([JSON.stringify(plotsData, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `farm_plots_${getTodayISO()}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('ส่งออกไฟล์ JSON เรียบร้อยแล้ว');
+        }
+
+        function importDataJSON(event) {
+            toggleDataMenu();
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = e => {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (Array.isArray(parsed)) {
+                        if (isFirebaseMode && db) {
+                            const batch = db.batch();
+                            parsed.forEach(p => {
+                                const id = p.id || ('plot_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
+                                batch.set(db.collection(FIREBASE_COLLECTION).doc(id), { ...p, id });
+                            });
+                            batch.commit().then(() => showToast(`นำเข้าข้อมูลขึ้น Firebase สำเร็จ (${parsed.length} แปลง)`));
+                        } else {
+                            plotsData = parsed;
+                            savePlotsLocal();
+                            rebuildAllPlots3D();
+                            updateDashboardStats();
+                            showToast(`นำเข้าข้อมูลสำเร็จ (${plotsData.length} แปลง)`);
+                        }
+                    }
+                } catch (err) {
+                    showToast('ไฟล์ JSON ไม่ถูกต้อง');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        function askResetDemo() {
+            toggleDataMenu();
+            showConfirmModal('รีเซ็ตข้อมูลตัวอย่าง', 'ข้อมูลแปลงปัจจุบันจะถูกแทนที่ด้วยข้อมูลตัวอย่าง 12 แปลง ต้องการดำเนินการต่อหรือไม่?', () => {
+                if (isFirebaseMode && db) {
+                    const batch = db.batch();
+                    plotsData.forEach(p => batch.delete(db.collection(FIREBASE_COLLECTION).doc(p.id)));
+                    getDemoPlots().forEach(p => batch.set(db.collection(FIREBASE_COLLECTION).doc(p.id), p));
+                    batch.commit().then(() => {
+                        closePlotDetail();
+                        showToast('รีเซ็ตข้อมูลตัวอย่างบน Firebase แล้ว');
+                    });
+                } else {
+                    plotsData = getDemoPlots();
+                    savePlotsLocal();
+                    closePlotDetail();
+                    rebuildAllPlots3D();
+                    updateDashboardStats();
+                    showToast('รีเซ็ตข้อมูลตัวอย่าง 12 แปลงแล้ว');
+                }
+            });
+        }
+
+        // Custom Confirm & Toast Helpers
+        let confirmCallback = null;
+        function showConfirmModal(title, msg, onOk) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = msg;
+            confirmCallback = onOk;
+            document.getElementById('confirm-ok-btn').onclick = () => {
+                closeConfirmModal();
+                if (confirmCallback) confirmCallback();
+            };
+            document.getElementById('confirm-modal').classList.remove('hidden');
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('confirm-modal').classList.add('hidden');
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const el = document.getElementById('toast');
+            el.textContent = msg;
+            el.classList.remove('opacity-0', '-translate-y-2');
+            el.classList.add('opacity-100', 'translate-y-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                el.classList.add('opacity-0', '-translate-y-2');
+                el.classList.remove('opacity-100', 'translate-y-0');
+            }, 2800);
+        }
+
+        // =========================================================================
+        // 13. ANIMATION LOOP & RESIZE
+        // =========================================================================
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animate(time) {
+            requestAnimationFrame(animate);
+            updateCameraTransform();
+            updateZoneLabels();
+
+            // Subtle pulsing animation for ready-to-harvest beacons
+            const pulse = 1 + Math.sin(time * 0.005) * 0.12;
+            const opacity = 0.55 + Math.sin(time * 0.005) * 0.35;
+            pulsingBeacons.forEach(b => {
+                b.scale.set(pulse, pulse, 1);
+                b.material.opacity = opacity;
+            });
+
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            populateCropSelects();
+            initStorageAndSync();
+            initThreeJS();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
