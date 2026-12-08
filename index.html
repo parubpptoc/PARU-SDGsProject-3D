@@ -187,6 +187,17 @@
         <button onclick="finishPlacementMode()" class="px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold transition">เสร็จสิ้น</button>
     </div>
 
+    <!-- Move Plot Mode Banner (โหมดย้ายตำแหน่งแปลงเดิม) -->
+    <div id="move-plot-banner" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-30 glass-panel rounded-2xl px-4 py-2.5 flex items-center gap-3 border-2 border-amber-500 max-w-[94vw]">
+        <span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping shrink-0"></span>
+        <div class="text-xs">
+            <span class="text-slate-500">กำลังย้ายตำแหน่ง:</span>
+            <strong id="move-preview-name" class="text-amber-700 ml-1">-</strong>
+            <span class="text-slate-600 block sm:inline sm:ml-1">(แตะหรือคลิกจุดใหม่บนผัง 3D)</span>
+        </div>
+        <button onclick="exitMovePlotMode(true)" class="px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold shrink-0 transition">ยกเลิก</button>
+    </div>
+
     <!-- Coordinate Picker Banner (โหมดวัดพิกัด X, Z) -->
     <div id="coord-picker-banner" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-30 glass-panel rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-center gap-2.5 border-2 border-indigo-500 max-w-[94vw]">
         <div class="flex items-center gap-1.5 text-xs font-semibold text-indigo-700">
@@ -428,16 +439,87 @@
         <div id="detail-edit-mode" class="hidden flex-1 overflow-y-auto p-5 space-y-3.5">
             <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">ชื่อแปลง</label>
-                <input type="text" id="edit-plot-name" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                <input type="text" id="edit-plot-name" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
             </div>
             <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">ชนิดพืช</label>
-                <select id="edit-crop-type" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"></select>
+                <select id="edit-crop-type" onchange="onEditTransformChange()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"></select>
             </div>
             <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">วันที่เริ่มปลูก</label>
-                <input type="date" id="edit-plant-date" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                <input type="date" id="edit-plant-date" onchange="onEditTransformChange()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
             </div>
+
+            <!-- Shape & Size Controls (ปรับรูปทรง ขนาด และหมุนองศาแบบเรียลไทม์) -->
+            <div class="pt-1 border-t border-slate-200/80 space-y-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">รูปทรงแปลง</label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" id="edit-shape-rect" onclick="selectEditShape('rectangle')" class="py-2 px-3 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-emerald-800 text-xs font-bold transition">▭ สี่เหลี่ยมผืนผ้า</button>
+                        <button type="button" id="edit-shape-circle" onclick="selectEditShape('circle')" class="py-2 px-3 rounded-xl border-2 border-slate-200 bg-white text-slate-600 text-xs font-bold transition">⚪ วงกลม</button>
+                    </div>
+                </div>
+
+                <!-- Rectangle Edit Controls -->
+                <div id="edit-rect-controls" class="space-y-2.5 bg-slate-50 p-3 rounded-2xl border border-slate-200/80">
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="font-medium text-slate-600">ความกว้าง (เมตร)</span>
+                            <span id="edit-val-width" class="font-bold text-emerald-700">4 ม.</span>
+                        </div>
+                        <input type="range" id="edit-width" min="2" max="30" step="0.5" value="4" oninput="onEditTransformChange()" class="w-full accent-emerald-600">
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="font-medium text-slate-600">ความยาว (เมตร)</span>
+                            <span id="edit-val-length" class="font-bold text-emerald-700">8 ม.</span>
+                        </div>
+                        <input type="range" id="edit-length" min="2" max="40" step="0.5" value="8" oninput="onEditTransformChange()" class="w-full accent-emerald-600">
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="font-medium text-slate-600">หมุนองศา (0° - 180°)</span>
+                            <span id="edit-val-rotation" class="font-bold text-emerald-700">0°</span>
+                        </div>
+                        <input type="range" id="edit-rotation" min="0" max="180" step="5" value="0" oninput="onEditTransformChange()" class="w-full accent-emerald-600">
+                    </div>
+                </div>
+
+                <!-- Circle Edit Controls -->
+                <div id="edit-circle-controls" class="hidden space-y-2.5 bg-slate-50 p-3 rounded-2xl border border-slate-200/80">
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="font-medium text-slate-600">เส้นผ่านศูนย์กลาง (เมตร)</span>
+                            <span id="edit-val-diameter" class="font-bold text-emerald-700">6 ม.</span>
+                        </div>
+                        <input type="range" id="edit-diameter" min="2" max="30" step="0.5" value="6" oninput="onEditTransformChange()" class="w-full accent-emerald-600">
+                    </div>
+                </div>
+
+                <div class="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 flex items-center justify-between">
+                    <span class="text-xs font-medium text-emerald-800">พื้นที่แปลงโดยประมาณ</span>
+                    <span id="edit-val-area" class="text-sm font-bold text-emerald-700">32.0 ตร.ม.</span>
+                </div>
+            </div>
+
+            <!-- Move Position Controls (ย้ายตำแหน่งบนแผนที่ 3D หรือปรับพิกัด X, Z) -->
+            <div class="pt-1 border-t border-slate-200/80 space-y-2.5">
+                <label class="block text-xs font-semibold text-slate-600">ตำแหน่งแปลงบนผัง (X, Z)</label>
+                <button type="button" onclick="enterMovePlotMode()" class="w-full py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-95 text-white text-xs font-bold shadow-sm flex items-center justify-center gap-1.5 transition">
+                    <span>📍 ย้ายตำแหน่งบนผัง 3D (แตะวางใหม่)</span>
+                </button>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <span class="block text-[11px] text-slate-500 mb-0.5">พิกัด X (ซ้าย-ขวา)</span>
+                        <input type="number" id="edit-pos-x" step="0.5" oninput="onEditTransformChange()" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-mono bg-white">
+                    </div>
+                    <div>
+                        <span class="block text-[11px] text-slate-500 mb-0.5">พิกัด Z (บน-ล่าง)</span>
+                        <input type="number" id="edit-pos-z" step="0.5" oninput="onEditTransformChange()" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-mono bg-white">
+                    </div>
+                </div>
+            </div>
+
             <div class="flex gap-2 pt-3">
                 <button onclick="cancelEditMode()" class="flex-1 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold">ยกเลิก</button>
                 <button onclick="savePlotEdit()" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">บันทึกการแก้ไข</button>
@@ -564,6 +646,10 @@
         let isPlacementMode = false;
         let selectedPlotId = null;
 
+        // สถานะโหมดย้ายตำแหน่งและแก้ไขแปลงเดิมแบบเรียลไทม์
+        let isMovePlotMode = false;
+        let editDraftPlot = null;
+
         // สถานะโหมดวัดพิกัด X, Z
         let isCoordPickerMode = false;
         let coordPinMesh = null;
@@ -613,7 +699,7 @@
         ];
 
         // =========================================================================
-        // 3. DATE, AREA & HARVEST STATUS HELPERS
+        // 3. UTILITY & HARVEST CALCULATION HELPERS
         // =========================================================================
         function getTodayISO(offsetDays = 0) {
             const d = new Date();
@@ -632,29 +718,28 @@
             if (!isoStr) return '-';
             const parts = isoStr.split('-');
             if (parts.length !== 3) return isoStr;
-            const year = parseInt(parts[0], 10) + 543;
+            const yearBE = parseInt(parts[0], 10) + 543;
             const monthIdx = parseInt(parts[1], 10) - 1;
             const day = parseInt(parts[2], 10);
-            if (isNaN(year) || isNaN(monthIdx) || isNaN(day) || !THAI_MONTHS[monthIdx]) return isoStr;
-            return `${day} ${THAI_MONTHS[monthIdx]} ${year}`;
+            return `${day} ${THAI_MONTHS[monthIdx] || ''} ${yearBE}`;
         }
 
         function computeArea(plot) {
             if (plot.shape === 'circle') {
-                const r = (plot.diameter || 0) / 2;
+                const r = (plot.diameter || 6) / 2;
                 return (Math.PI * r * r).toFixed(1);
             }
-            return ((plot.width || 0) * (plot.length || 0)).toFixed(1);
+            return ((plot.width || 4) * (plot.length || 8)).toFixed(1);
         }
 
         function computePlotStatus(plot) {
             const crop = getCropById(plot.cropId);
-            if (crop.id === 'empty' || !plot.plantDate) {
+            if (!crop || crop.id === 'empty' || !plot.plantDate) {
                 return {
                     status: 'empty',
-                    label: 'แปลงว่าง',
-                    colorHex: 0x8B5A2B,
-                    badgeClass: 'bg-amber-800 text-white',
+                    label: 'แปลงว่าง / เตรียมดิน',
+                    badgeClass: 'bg-amber-900/80 text-amber-100',
+                    colorHex: 0x8b5a2b,
                     harvestDateISO: '',
                     daysLeft: null,
                     progress: 0
@@ -665,33 +750,30 @@
             const harvest = new Date(start);
             harvest.setDate(harvest.getDate() + crop.days);
 
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
-
+            const today = new Date(getTodayISO() + 'T00:00:00');
             const msPerDay = 1000 * 60 * 60 * 24;
-            const daysPassed = Math.floor((today - start) / msPerDay);
-            const daysLeft = Math.ceil((harvest - today) / msPerDay);
-            const progress = Math.max(0, Math.min(100, Math.round((daysPassed / Math.max(1, crop.days)) * 100)));
+            const daysLeft = Math.round((harvest - today) / msPerDay);
+            const elapsed = Math.round((today - start) / msPerDay);
+            const progress = Math.max(0, Math.min(100, Math.round((elapsed / Math.max(1, crop.days)) * 100)));
 
             const harvestDateISO = `${harvest.getFullYear()}-${String(harvest.getMonth() + 1).padStart(2, '0')}-${String(harvest.getDate()).padStart(2, '0')}`;
 
             if (daysLeft <= 0) {
                 return {
                     status: 'ready',
-                    label: 'พร้อมเก็บเกี่ยว',
-                    colorHex: 0xef4444,
+                    label: '🔴 พร้อมเก็บเกี่ยวแล้ว',
                     badgeClass: 'bg-red-500 text-white',
+                    colorHex: 0xef4444,
                     harvestDateISO,
                     daysLeft,
                     progress: 100
                 };
-            }
-            if (daysLeft <= 5) {
+            } else if (daysLeft <= 3) {
                 return {
                     status: 'near',
-                    label: 'ใกล้เก็บเกี่ยว',
-                    colorHex: 0xf59e0b,
+                    label: '🟡 ใกล้ครบกำหนดเก็บเกี่ยว',
                     badgeClass: 'bg-amber-500 text-white',
+                    colorHex: 0xf59e0b,
                     harvestDateISO,
                     daysLeft,
                     progress
@@ -699,57 +781,54 @@
             }
             return {
                 status: 'growing',
-                label: 'กำลังเจริญเติบโต',
-                colorHex: 0x10b981,
+                label: '🟢 กำลังเจริญเติบโต',
                 badgeClass: 'bg-emerald-500 text-white',
+                colorHex: 0x16a34a,
                 harvestDateISO,
                 daysLeft,
                 progress
             };
         }
 
-        // =========================================================================
-        // 4. DEMO DATA (12 Realistic Plots) & HYBRID STORAGE (FIREBASE / LOCAL)
-        // =========================================================================
         function getDemoPlots() {
             return [
-                // โซนแปลงผัก (ฝั่งขวาล่างในกรอบโครงการ ใกล้แปลงผักกางมุ้ง)
-                { id: 'p1', name: 'แปลงผัก-01', shape: 'rectangle', width: 4, length: 8, rotation: 0, diameter: 0, cropId: 'morning_glory', plantDate: getTodayISO(-26), x: 54, z: 20 },
-                { id: 'p2', name: 'แปลงผัก-02', shape: 'rectangle', width: 4, length: 8, rotation: 0, diameter: 0, cropId: 'kale', plantDate: getTodayISO(-42), x: 60, z: 20 },
-                { id: 'p3', name: 'แปลงผัก-03', shape: 'rectangle', width: 4, length: 8, rotation: 0, diameter: 0, cropId: 'choy_sum', plantDate: getTodayISO(-18), x: 66, z: 20 },
-                { id: 'p4', name: 'แปลงผัก-04', shape: 'rectangle', width: 4, length: 7, rotation: 0, diameter: 0, cropId: 'green_oak', plantDate: getTodayISO(-45), x: 57, z: 30 },
-                { id: 'p5', name: 'แปลงผัก-05', shape: 'rectangle', width: 4, length: 7, rotation: 0, diameter: 0, cropId: 'coriander', plantDate: getTodayISO(-20), x: 64, z: 30 },
-                { id: 'p6', name: 'แปลงสมุนไพร-01', shape: 'circle', width: 0, length: 0, rotation: 0, diameter: 6, cropId: 'holy_basil', plantDate: getTodayISO(-41), x: 47, z: 25 },
-                // โซนแปลงปลูกข้าว (ฝั่งซ้ายล่างในกรอบโครงการ)
-                { id: 'p7', name: 'แปลงนาข้าว-01', shape: 'rectangle', width: 8, length: 11, rotation: 22, diameter: 0, cropId: 'jasmine_rice', plantDate: getTodayISO(-117), x: -42, z: 28 },
-                { id: 'p8', name: 'แปลงนาข้าว-02', shape: 'circle', width: 0, length: 0, rotation: 0, diameter: 9, cropId: 'jasmine_rice', plantDate: getTodayISO(-60), x: -11, z: 31 },
-                // โซนขยายใหม่ฝั่งซ้ายบน (สวนไม้ผล/ผัก)
-                { id: 'p9', name: 'โซนขยายซ้าย-01', shape: 'rectangle', width: 6, length: 12, rotation: 0, diameter: 0, cropId: 'banana', plantDate: getTodayISO(-120), x: -64, z: -29 },
-                { id: 'p10', name: 'โซนขยายซ้าย-02', shape: 'rectangle', width: 5, length: 10, rotation: 0, diameter: 0, cropId: 'sweet_corn', plantDate: getTodayISO(-35), x: -48, z: -36 },
-                // โซนขยายใหม่ฝั่งขวาบน (พื้นที่เตรียมพัฒนา)
-                { id: 'p11', name: 'โซนขยายขวา-01', shape: 'rectangle', width: 7, length: 14, rotation: 0, diameter: 0, cropId: 'pumpkin', plantDate: getTodayISO(-50), x: 92, z: -42 },
-                { id: 'p12', name: 'โซนขยายขวา-02', shape: 'circle', width: 0, length: 0, rotation: 0, diameter: 8, cropId: 'empty', plantDate: '', x: 93, z: -23 }
+                // โซนแปลงผักและสมุนไพร (ฝั่งขวา)
+                { id: 'p1', name: 'แปลงผัก-01', shape: 'rectangle', width: 4, length: 9, rotation: 10, diameter: 0, cropId: 'morning_glory', plantDate: getTodayISO(-26), x: 52, z: 22 },
+                { id: 'p2', name: 'แปลงผัก-02', shape: 'rectangle', width: 4, length: 9, rotation: 10, diameter: 0, cropId: 'kale', plantDate: getTodayISO(-43), x: 58, z: 23 },
+                { id: 'p3', name: 'แปลงผัก-03', shape: 'rectangle', width: 4, length: 9, rotation: 10, diameter: 0, cropId: 'choy_sum', plantDate: getTodayISO(-18), x: 64, z: 24 },
+                { id: 'p4', name: 'แปลงผัก-04', shape: 'circle', width: 0, length: 0, rotation: 0, diameter: 6, cropId: 'holy_basil', plantDate: getTodayISO(-22), x: 72, z: 20 },
+                { id: 'p5', name: 'แปลงผักกางมุ้ง-01', shape: 'rectangle', width: 4, length: 10, rotation: 80, diameter: 0, cropId: 'green_oak', plantDate: getTodayISO(-45), x: 82, z: 12 },
+                { id: 'p6', name: 'แปลงสมุนไพร-01', shape: 'circle', width: 0, length: 0, rotation: 0, diameter: 5.5, cropId: 'empty', plantDate: '', x: 48, z: 31 },
+                // โซนแปลงปลูกข้าว (ฝั่งซ้ายล่าง)
+                { id: 'p7', name: 'แปลงนาข้าว-01', shape: 'rectangle', width: 8, length: 12, rotation: 25, diameter: 0, cropId: 'jasmine_rice', plantDate: getTodayISO(-121), x: -42, z: 28 },
+                { id: 'p8', name: 'แปลงนาข้าว-02', shape: 'rectangle', width: 8, length: 12, rotation: 18, diameter: 0, cropId: 'jasmine_rice', plantDate: getTodayISO(-118), x: -24, z: 30 },
+                { id: 'p9', name: 'แปลงนาข้าว-03', shape: 'rectangle', width: 7, length: 11, rotation: 12, diameter: 0, cropId: 'jasmine_rice', plantDate: getTodayISO(-70), x: -8, z: 33 },
+                // โซนขยายเกษตรฝั่งซ้ายและฝั่งขวา
+                { id: 'p10', name: 'แปลงกล้วยน้ำว้า-01', shape: 'circle', width: 0, length: 0, rotation: 0, diameter: 7, cropId: 'banana', plantDate: getTodayISO(-160), x: -84, z: -26 },
+                { id: 'p11', name: 'แปลงข้าวโพด-01', shape: 'rectangle', width: 5, length: 10, rotation: 0, diameter: 0, cropId: 'sweet_corn', plantDate: getTodayISO(-40), x: -64, z: -30 },
+                { id: 'p12', name: 'แปลงทดลอง-ฝั่งขวา', shape: 'rectangle', width: 6, length: 12, rotation: 0, diameter: 0, cropId: 'chili', plantDate: getTodayISO(-88), x: 92, z: -26 }
             ];
         }
 
-        function updateConnectionBadge(mode) {
+        // =========================================================================
+        // 4. STORAGE & FIREBASE FIRESTORE OFFLINE-FIRST SYNC
+        // =========================================================================
+        function updateConnBadge(state, text) {
             const badge = document.getElementById('conn-badge');
             const dot = document.getElementById('conn-dot');
-            const text = document.getElementById('conn-text');
-            if (!badge || !dot || !text) return;
+            const label = document.getElementById('conn-text');
+            if (!badge || !dot || !label) return;
 
-            if (mode === 'online') {
-                badge.className = 'ml-1 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-700';
+            label.textContent = text;
+            if (state === 'online') {
+                badge.className = 'ml-1 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-medium text-emerald-700';
                 dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
-                text.textContent = 'ออนไลน์ (Firebase ซิงก์แล้ว)';
-            } else if (mode === 'offline') {
-                badge.className = 'ml-1 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-700';
-                dot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0';
-                text.textContent = 'ออฟไลน์ (บันทึกในเครื่อง รอซิงก์)';
+            } else if (state === 'offline') {
+                badge.className = 'ml-1 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-medium text-amber-700';
+                dot.className = 'w-2 h-2 rounded-full bg-amber-500 shrink-0';
             } else {
                 badge.className = 'ml-1 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-medium text-slate-600';
                 dot.className = 'w-2 h-2 rounded-full bg-slate-400 shrink-0';
-                text.textContent = 'โหมดทดลอง (LocalStorage - ยังไม่เชื่อม Firebase)';
             }
         }
 
@@ -758,23 +837,23 @@
                 const raw = localStorage.getItem(STORAGE_KEY);
                 if (raw) {
                     const parsed = JSON.parse(raw);
-                    if (Array.isArray(parsed) && parsed.length > 0) {
-                        plotsData = parsed;
-                        return;
-                    }
+                    if (Array.isArray(parsed)) return parsed;
                 }
             } catch (e) {
                 console.warn('LocalStorage read error:', e);
             }
-            plotsData = getDemoPlots();
-            savePlotsLocal();
+            const demo = getDemoPlots();
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(demo));
+            } catch (e) {}
+            return demo;
         }
 
         function savePlotsLocal() {
             try {
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(plotsData));
             } catch (e) {
-                console.warn('LocalStorage write error:', e);
+                console.warn('LocalStorage save error:', e);
             }
         }
 
@@ -782,17 +861,14 @@
             const hasValidConfig = firebaseConfig &&
                 firebaseConfig.apiKey &&
                 firebaseConfig.apiKey !== 'YOUR_API_KEY' &&
-                firebaseConfig.projectId &&
-                firebaseConfig.projectId !== 'YOUR_PROJECT_ID';
+                typeof firebase !== 'undefined';
 
-            if (!hasValidConfig || typeof firebase === 'undefined') {
+            if (!hasValidConfig) {
                 isFirebaseMode = false;
-                updateConnectionBadge('local');
-                loadPlotsLocal();
-                if (scene) {
-                    rebuildAllPlots3D();
-                    updateDashboardStats();
-                }
+                plotsData = loadPlotsLocal();
+                updateConnBadge('local', 'โหมดทดลอง (LocalStorage)');
+                updateDashboardStats();
+                if (scene) rebuildAllPlots3D();
                 return;
             }
 
@@ -802,121 +878,120 @@
                 }
                 db = firebase.firestore();
                 isFirebaseMode = true;
-                document.getElementById('btn-seed-firebase').classList.remove('hidden');
 
-                // เปิดใช้งาน Offline Persistence (บันทึกข้อมูลในเครื่องเมื่อไม่มีเน็ต แล้วซิงก์อัตโนมัติ)
+                // แสดงปุ่มอัปโหลดข้อมูลตัวอย่างขึ้น Firebase
+                const seedBtn = document.getElementById('btn-seed-firebase');
+                if (seedBtn) seedBtn.classList.remove('hidden');
+
+                // เปิดโหมด Offline Persistence (IndexedDB)
                 db.enablePersistence({ synchronizeTabs: true }).catch(err => {
-                    console.warn('Firestore persistence note:', err.code);
+                    console.warn('Firestore persistence warning:', err.code);
                 });
 
-                updateConnectionBadge(navigator.onLine ? 'online' : 'offline');
+                updateConnBadge(navigator.onLine ? 'online' : 'offline', navigator.onLine ? 'กำลังเชื่อมต่อ Firebase...' : 'ออฟไลน์ (รอซิงก์)');
+
                 window.addEventListener('online', () => {
-                    updateConnectionBadge('online');
-                    showToast('กลับมาออนไลน์แล้ว กำลังซิงก์ข้อมูลกับ Firebase...');
+                    if (isFirebaseMode) updateConnBadge('online', 'ออนไลน์ (Firebase ซิงก์แล้ว)');
                 });
                 window.addEventListener('offline', () => {
-                    updateConnectionBadge('offline');
-                    showToast('เข้าสู่โหมดออฟไลน์ ข้อมูลจะถูกบันทึกไว้ในเครื่องก่อน');
+                    if (isFirebaseMode) updateConnBadge('offline', 'ออฟไลน์ (บันทึกในเครื่องรอซิงก์)');
                 });
 
-                // ฟังการเปลี่ยนแปลงข้อมูลแบบ Real-time สำหรับผู้ใช้ 10+ คน
-                unsubscribePlots = db.collection(FIREBASE_COLLECTION).onSnapshot(
-                    snapshot => {
-                        const list = [];
-                        snapshot.forEach(doc => list.push({ id: doc.id, ...doc.data() }));
-                        plotsData = list;
-                        if (scene) {
-                            rebuildAllPlots3D();
-                            updateDashboardStats();
-                            if (selectedPlotId && !document.getElementById('plot-detail-drawer').classList.contains('hidden')) {
-                                const stillExists = plotsData.some(p => p.id === selectedPlotId);
-                                if (stillExists) openPlotDetail(selectedPlotId);
-                                else closePlotDetail();
-                            }
-                        }
-                        if (snapshot.metadata.fromCache && !navigator.onLine) {
-                            updateConnectionBadge('offline');
-                        } else if (navigator.onLine) {
-                            updateConnectionBadge('online');
-                        }
-                        if (list.length === 0) {
-                            showToast('เชื่อมต่อ Firebase สำเร็จ! กดเมนูตั้งค่าเพื่ออัปโหลดข้อมูลตัวอย่างได้');
-                        }
-                    },
-                    error => {
-                        console.error('Firestore onSnapshot error:', error);
-                        updateConnectionBadge('offline');
-                        showToast('เชื่อมต่อ Firebase ไม่สำเร็จ สลับใช้ข้อมูลแคชชั่วคราว');
+                // ฟังการเปลี่ยนแปลงแบบ Real-time จาก Firestore
+                unsubscribePlots = db.collection(FIREBASE_COLLECTION).onSnapshot(snapshot => {
+                    const items = [];
+                    snapshot.forEach(doc => {
+                        const d = doc.data();
+                        items.push({ ...d, id: d.id || doc.id });
+                    });
+                    plotsData = items;
+                    savePlotsLocal();
+                    updateDashboardStats();
+                    if (scene && !editDraftPlot) rebuildAllPlots3D();
+
+                    const fromCache = snapshot.metadata.fromCache;
+                    if (!navigator.onLine || fromCache) {
+                        updateConnBadge('offline', 'ออฟไลน์ (ข้อมูลแคชในเครื่อง)');
+                    } else {
+                        updateConnBadge('online', 'ออนไลน์ (Firebase ซิงก์แล้ว)');
                     }
-                );
+                }, err => {
+                    console.error('Firestore listener error:', err);
+                    updateConnBadge('offline', 'เชื่อมต่อ Firebase ขัดข้อง');
+                    plotsData = loadPlotsLocal();
+                    updateDashboardStats();
+                    if (scene) rebuildAllPlots3D();
+                });
             } catch (err) {
-                console.error('Firebase init error:', err);
+                console.error('Firebase init failed:', err);
                 isFirebaseMode = false;
-                updateConnectionBadge('local');
-                loadPlotsLocal();
+                plotsData = loadPlotsLocal();
+                updateConnBadge('local', 'โหมดทดลอง (LocalStorage)');
+                updateDashboardStats();
+                if (scene) rebuildAllPlots3D();
             }
         }
 
         function saveSinglePlot(plot) {
+            const idx = plotsData.findIndex(p => p.id === plot.id);
+            if (idx >= 0) plotsData[idx] = plot;
+            else plotsData.push(plot);
+
+            savePlotsLocal();
+            rebuildAllPlots3D();
+            updateDashboardStats();
+
             if (isFirebaseMode && db) {
                 db.collection(FIREBASE_COLLECTION).doc(plot.id).set(plot).catch(err => {
-                    console.error('Save plot error:', err);
+                    console.error('Firestore save error:', err);
+                    showToast('บันทึกในเครื่องแล้ว (รอซิงก์เมื่อออนไลน์)');
                 });
-            } else {
-                const idx = plotsData.findIndex(p => p.id === plot.id);
-                if (idx >= 0) plotsData[idx] = plot;
-                else plotsData.push(plot);
-                savePlotsLocal();
-                rebuildAllPlots3D();
-                updateDashboardStats();
             }
         }
 
         function deleteSinglePlot(plotId) {
+            plotsData = plotsData.filter(p => p.id !== plotId);
+            savePlotsLocal();
+            rebuildAllPlots3D();
+            updateDashboardStats();
+
             if (isFirebaseMode && db) {
                 db.collection(FIREBASE_COLLECTION).doc(plotId).delete().catch(err => {
-                    console.error('Delete plot error:', err);
+                    console.error('Firestore delete error:', err);
                 });
-            } else {
-                plotsData = plotsData.filter(p => p.id !== plotId);
-                savePlotsLocal();
-                rebuildAllPlots3D();
-                updateDashboardStats();
             }
         }
 
         function askSeedFirebase() {
             toggleDataMenu();
-            showConfirmModal(
-                'อัปโหลดข้อมูลตัวอย่างขึ้น Firebase',
-                'ต้องการเพิ่มแปลงตัวอย่าง 12 แปลงขึ้นฐานข้อมูล Firebase Firestore หรือไม่?',
-                () => {
-                    if (!isFirebaseMode || !db) return;
-                    const batch = db.batch();
-                    getDemoPlots().forEach(p => {
-                        const ref = db.collection(FIREBASE_COLLECTION).doc(p.id);
-                        batch.set(ref, p);
-                    });
-                    batch.commit()
-                        .then(() => showToast('อัปโหลดข้อมูลตัวอย่าง 12 แปลงขึ้น Firebase แล้ว'))
-                        .catch(err => {
-                            console.error(err);
-                            showToast('เกิดข้อผิดพลาดในการอัปโหลดข้อมูล');
-                        });
-                }
-            );
+            if (!isFirebaseMode || !db) {
+                showToast('กรุณาตั้งค่า firebaseConfig ก่อนอัปโหลด');
+                return;
+            }
+            showConfirmModal('อัปโหลดข้อมูลตัวอย่าง', 'ต้องการส่งข้อมูลแปลงตัวอย่าง 12 แปลงขึ้น Firebase Firestore หรือไม่?', () => {
+                const batch = db.batch();
+                getDemoPlots().forEach(p => {
+                    batch.set(db.collection(FIREBASE_COLLECTION).doc(p.id), p);
+                });
+                batch.commit().then(() => {
+                    showToast('อัปโหลดแปลงตัวอย่าง 12 แปลงขึ้น Firebase เรียบร้อยแล้ว!');
+                }).catch(err => {
+                    console.error(err);
+                    showToast('อัปโหลดไม่สำเร็จ กรุณาตรวจสอบ Firestore Rules');
+                });
+            });
         }
 
         // =========================================================================
-        // 5. THREE.JS SCENE & 6-RAI FARM MASTER PLAN BUILDER
+        // 5. THREE.JS INITIALIZATION & 3D FARM ENVIRONMENT (240 x 135m, 16:9)
         // =========================================================================
         function initThreeJS() {
             const container = document.getElementById('canvas-container');
             scene = new THREE.Scene();
-            scene.background = new THREE.Color(0xdbeafe); // Soft sky blue
-            scene.fog = new THREE.FogExp2(0xdbeafe, 0.0014);
+            scene.background = new THREE.Color(0xdbeafe);
+            scene.fog = new THREE.FogExp2(0xdbeafe, 0.0012);
 
-            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 1, 900);
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.5, 900);
             updateCameraTransform();
 
             renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -924,388 +999,658 @@
             renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
             renderer.shadowMap.enabled = true;
             renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.innerHTML = '';
             container.appendChild(renderer.domElement);
 
             // Lighting
-            const hemiLight = new THREE.HemisphereLight(0xffffff, 0x4d7c0f, 0.78);
-            hemiLight.position.set(0, 110, 0);
+            const hemiLight = new THREE.HemisphereLight(0xffffff, 0x86efac, 0.72);
+            hemiLight.position.set(0, 120, 0);
             scene.add(hemiLight);
 
-            const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
-            dirLight.position.set(75, 130, 65);
+            const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.92);
+            dirLight.position.set(80, 130, 60);
             dirLight.castShadow = true;
             dirLight.shadow.mapSize.width = 2048;
             dirLight.shadow.mapSize.height = 2048;
+            const d = 150;
+            dirLight.shadow.camera.left = -d;
+            dirLight.shadow.camera.right = d;
+            dirLight.shadow.camera.top = d;
+            dirLight.shadow.camera.bottom = -d;
             dirLight.shadow.camera.near = 10;
             dirLight.shadow.camera.far = 380;
-            const dX = 145;
-            const dZ = 95;
-            dirLight.shadow.camera.left = -dX;
-            dirLight.shadow.camera.right = dX;
-            dirLight.shadow.camera.top = dZ;
-            dirLight.shadow.camera.bottom = -dZ;
             dirLight.shadow.bias = -0.0005;
             scene.add(dirLight);
 
             raycaster = new THREE.Raycaster();
             pointer = new THREE.Vector2();
 
-            // Build both Expanded Farm Environments (Graphic 3D + Aerial Overlay)
-            buildFarmEnvironment();
-
-            // Invisible ground plane for placement & coordinate picking (16:9 -> 240 x 135)
-            const planeGeo = new THREE.PlaneGeometry(240, 135);
-            planeGeo.rotateX(-Math.PI / 2);
-            groundPlane = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ visible: false }));
-            groundPlane.position.y = 0.35;
+            // Invisible Ground Plane for Raycasting (240 x 135)
+            const groundGeo = new THREE.PlaneGeometry(240, 135);
+            const groundMat = new THREE.MeshBasicMaterial({ visible: false });
+            groundPlane = new THREE.Mesh(groundGeo, groundMat);
+            groundPlane.rotation.x = -Math.PI / 2;
+            groundPlane.position.y = 0.05;
             scene.add(groundPlane);
 
-            // 3D Pin Marker สำหรับโหมดวัดพิกัด X, Z
-            coordPinMesh = new THREE.Group();
-            const pinPole = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.18, 0.06, 6, 12),
-                new THREE.MeshStandardMaterial({ color: 0x4f46e5, roughness: 0.4 })
-            );
-            pinPole.position.y = 3;
-            const pinHead = new THREE.Mesh(
-                new THREE.SphereGeometry(0.95, 16, 16),
-                new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x7f1d1d, roughness: 0.3 })
-            );
-            pinHead.position.y = 6.2;
-            const pinRingGeo = new THREE.RingGeometry(1.1, 1.6, 24);
-            pinRingGeo.rotateX(-Math.PI / 2);
-            const pinRing = new THREE.Mesh(
-                pinRingGeo,
-                new THREE.MeshBasicMaterial({ color: 0x6366f1, side: THREE.DoubleSide })
-            );
-            pinRing.position.y = 0.45;
-            coordPinMesh.add(pinPole, pinHead, pinRing);
+            // Groups for Graphic Mode vs Aerial Photo Mode
+            graphicEnvGroup = new THREE.Group();
+            aerialEnvGroup = new THREE.Group();
+            buildingsOverlayGroup = new THREE.Group();
+            scene.add(graphicEnvGroup);
+            scene.add(aerialEnvGroup);
+            scene.add(buildingsOverlayGroup);
+
+            buildFarmEnvironment();
+
+            // Highlight ring for selected plot
+            const ringGeo = new THREE.RingGeometry(0.85, 1.0, 36);
+            const ringMat = new THREE.MeshBasicMaterial({
+                color: 0x38bdf8,
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.9
+            });
+            highlightRing = new THREE.Mesh(ringGeo, ringMat);
+            highlightRing.rotation.x = -Math.PI / 2;
+            highlightRing.position.y = 0.65;
+            highlightRing.visible = false;
+            scene.add(highlightRing);
+
+            // Coordinate Picker Pin (3D Red-Blue Marker)
+            coordPinMesh = createCoordPin();
             coordPinMesh.visible = false;
             scene.add(coordPinMesh);
 
-            // Selection highlight ring
-            const ringGeo = new THREE.RingGeometry(1, 1.25, 32);
-            ringGeo.rotateX(-Math.PI / 2);
-            highlightRing = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide }));
-            highlightRing.visible = false;
-            highlightRing.position.y = 0.65;
-            scene.add(highlightRing);
-
-            // Build Zone Labels
+            setMapViewMode('graphic');
             initZoneLabels();
-
-            // Render existing plots
             rebuildAllPlots3D();
-            updateDashboardStats();
-
-            // Bind Events
             bindCanvasEvents(renderer.domElement);
             window.addEventListener('resize', onWindowResize);
         }
 
-        // Helper to create flat extruded organic shapes on XZ plane
-        function createFlatShape(points, color, yPos = 0.1, depth = 0.25) {
+        function createCoordPin() {
+            const grp = new THREE.Group();
+            const pole = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.18, 0.05, 5.5, 12),
+                new THREE.MeshStandardMaterial({ color: 0x4f46e5, roughness: 0.3 })
+            );
+            pole.position.y = 2.75;
+            grp.add(pole);
+
+            const head = new THREE.Mesh(
+                new THREE.SphereGeometry(0.95, 16, 16),
+                new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.25 })
+            );
+            head.position.y = 5.6;
+            grp.add(head);
+
+            const baseRing = new THREE.Mesh(
+                new THREE.RingGeometry(0.8, 1.4, 24),
+                new THREE.MeshBasicMaterial({ color: 0x4f46e5, side: THREE.DoubleSide })
+            );
+            baseRing.rotation.x = -Math.PI / 2;
+            baseRing.position.y = 0.18;
+            grp.add(baseRing);
+            return grp;
+        }
+
+        function createFlatShape(points, color, yPos = 0.08, thickness = 0.12) {
             const shape = new THREE.Shape();
-            points.forEach((p, idx) => {
-                // Shape uses (x, -z) so that after rotateX(-Math.PI/2) it maps to (x, z)
-                if (idx === 0) shape.moveTo(p[0], -p[1]);
-                else shape.lineTo(p[0], -p[1]);
+            points.forEach((pt, idx) => {
+                // Shape 2D uses (x, -z) when rotated -PI/2 around X
+                if (idx === 0) shape.moveTo(pt[0], -pt[1]);
+                else shape.lineTo(pt[0], -pt[1]);
             });
             shape.closePath();
 
-            const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
+            const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
             geo.rotateX(-Math.PI / 2);
-            const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.88, metalness: 0.05 });
+            const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0.05 });
             const mesh = new THREE.Mesh(geo, mat);
             mesh.position.y = yPos;
             mesh.receiveShadow = true;
             return mesh;
         }
 
-        function buildFarmEnvironment() {
-            graphicEnvGroup = new THREE.Group();
-            aerialEnvGroup = new THREE.Group();
-            buildingsOverlayGroup = new THREE.Group();
-            scene.add(graphicEnvGroup, aerialEnvGroup, buildingsOverlayGroup);
-
-            // =====================================================================
-            // แนวทางที่ 1: พื้นภาพถ่ายทางอากาศจริง (สัดส่วน 16:9 ขนาด 240 x 135 เมตร)
-            // =====================================================================
-            const aerialBase = new THREE.Mesh(
-                new THREE.BoxGeometry(242, 2, 137),
-                new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.95 })
+        function createTree(x, z, scale = 1, parentGroup = graphicEnvGroup) {
+            const grp = new THREE.Group();
+            const trunk = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.28 * scale, 0.42 * scale, 1.8 * scale, 7),
+                new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 })
             );
-            aerialBase.position.set(0, -1.05, 0);
-            aerialEnvGroup.add(aerialBase);
+            trunk.position.y = 0.9 * scale;
+            trunk.castShadow = true;
+            grp.add(trunk);
 
-            const aerialPlaneGeo = new THREE.PlaneGeometry(240, 135);
-            aerialPlaneGeo.rotateX(-Math.PI / 2);
-            const fallbackTexture = createFallbackAerialTexture();
-            const aerialMat = new THREE.MeshStandardMaterial({
-                map: fallbackTexture,
-                roughness: 0.92,
-                metalness: 0.02
-            });
-            aerialGroundMesh = new THREE.Mesh(aerialPlaneGeo, aerialMat);
-            aerialGroundMesh.position.y = 0.05;
-            aerialGroundMesh.receiveShadow = true;
-            aerialEnvGroup.add(aerialGroundMesh);
-
-            // โหลดไฟล์ภาพถ่ายทางอากาศจริงอัตโนมัติ (ถ้ามีไฟล์ ./aerial_map.jpg อยู่บนเซิร์ฟเวอร์)
-            const texLoader = new THREE.TextureLoader();
-            texLoader.load(
-                AERIAL_MAP_URL,
-                texture => {
-                    texture.encoding = THREE.sRGBEncoding;
-                    aerialGroundMesh.material.map = texture;
-                    aerialGroundMesh.material.needsUpdate = true;
-                    hasCustomAerialTexture = true;
-                },
-                undefined,
-                () => {
-                    // ใช้ภาพแผนที่จำลองแทนหากยังไม่ได้อัปโหลด aerial_map.jpg
-                }
+            const crown = new THREE.Mesh(
+                new THREE.DodecahedronGeometry(1.45 * scale, 1),
+                new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 })
             );
-            aerialEnvGroup.visible = false;
+            crown.position.y = 2.4 * scale;
+            crown.castShadow = true;
+            crown.receiveShadow = true;
+            grp.add(crown);
 
-            // =====================================================================
-            // แนวทางที่ 2: กราฟิก 3D ล้วน (ปรับพิกัดทาบตรงกับ aerial_map.jpg ขนาด 240 x 135)
-            // =====================================================================
-            // 1. Base Earth Platform (244 x 139)
-            const baseMesh = new THREE.Mesh(
-                new THREE.BoxGeometry(244, 2, 139),
-                new THREE.MeshStandardMaterial({ color: 0x65a30d, roughness: 0.92 })
-            );
-            baseMesh.position.set(0, -1, 0);
-            baseMesh.receiveShadow = true;
-            graphicEnvGroup.add(baseMesh);
+            grp.position.set(x, 0, z);
+            parentGroup.add(grp);
+            return grp;
+        }
 
-            // 2. Top Drainage Canal / Dirt Bank (North Edge)
-            const northDirt = new THREE.Mesh(
-                new THREE.BoxGeometry(240, 0.25, 7),
-                new THREE.MeshStandardMaterial({ color: 0xd6c7a9, roughness: 0.95 })
-            );
-            northDirt.position.set(0, 0.05, -62.5);
-            northDirt.receiveShadow = true;
-            graphicEnvGroup.add(northDirt);
+        // ตัวช่วยสร้างเส้นครอบสันหลังคาและตะเข้สันสีขาว
+        function addRoofTrimBar(parent, p1, p2, mat, thickness = 0.14) {
+            const dir = new THREE.Vector3().subVectors(p2, p1);
+            const len = dir.length();
+            if (len < 0.05) return;
+            const bar = new THREE.Mesh(new THREE.BoxGeometry(thickness, thickness, len), mat);
+            bar.position.copy(p1).add(p2).multiplyScalar(0.5);
+            bar.lookAt(p2);
+            parent.add(bar);
+        }
 
-            // 3. Top-Right Gravel/Sandy Expansion Zone (โซนขยายฝั่งขวาบน)
-            const rightClearing = createFlatShape([
-                [77, -60], [110, -60], [105, -10], [77, -14]
-            ], 0xc4b8a5, 0.06, 0.12);
-            graphicEnvGroup.add(rightClearing);
+        // ตัวช่วยสร้างหลังคาทรงปั้นหยา (Hipped Roof) ที่ได้สัดส่วนจริงพร้อมสันครอบและชายคา
+        function createHipRoof(w, l, h, roofMat, trimMat = null) {
+            const grp = new THREE.Group();
+            const rotated = l > w;
+            const rw = rotated ? l : w;
+            const rl = rotated ? w : l;
+            const hw = rw / 2;
+            const hl = rl / 2;
+            const ridgeLen = Math.max(0.2, rw - rl * 0.78);
+            const hr = ridgeLen / 2;
 
-            // 4. Top-Left Agricultural / Banana & Orchard Zone (โซนเกษตรฝั่งซ้ายบน)
-            const leftOrchard = createFlatShape([
-                [-117, -59], [-18, -59], [-18, -18], [-98, -20], [-117, -28]
-            ], 0x4d7c0f, 0.05, 0.1);
-            graphicEnvGroup.add(leftOrchard);
+            const FL = [-hw, 0, hl];
+            const FR = [hw, 0, hl];
+            const BR = [hw, 0, -hl];
+            const BL = [-hw, 0, -hl];
+            const TL = [-hr, h, 0];
+            const TR = [hr, h, 0];
 
-            // Small green pond in top-left orchard
-            const topLeftPond = createFlatShape([
-                [-68, -48], [-58, -48], [-58, -38], [-68, -38]
-            ], 0x0d9488, 0.08, 0.16);
-            graphicEnvGroup.add(topLeftPond);
+            const positions = new Float32Array([
+                // ด้านหน้า (+Z)
+                ...FL, ...FR, ...TR,
+                ...FL, ...TR, ...TL,
+                // ด้านหลัง (-Z)
+                ...BR, ...BL, ...TL,
+                ...BR, ...TL, ...TR,
+                // ด้านขวา (+X)
+                ...FR, ...BR, ...TR,
+                // ด้านซ้าย (-X)
+                ...BL, ...FL, ...TL,
+                // ฐานด้านล่าง (-Y)
+                ...FL, ...BL, ...BR,
+                ...FL, ...BR, ...FR
+            ]);
 
-            // 5. Main Roads & Entrance Plazas (ทาบตรงแนวถนนจริงใน aerial_map.jpg)
-            const roadMat = new THREE.MeshStandardMaterial({ color: 0xbec7d1, roughness: 0.88 });
-            const roadSegments = [
-                // ถนนหลักแนวนอน (ซ้ายไปกลาง)
-                [[-120, -28], [-96, -16], [56, -15.5], [110, -2], [110, 3], [55, -10.5], [-98, -11], [-120, -23]],
-                // ถนนขอบด้านขวา (เหนือลงใต้)
-                [[113, -64], [118, -64], [113, 2], [109, 44], [104, 44], [108, 2]],
-                // ถนนแยกฝั่งซ้ายโค้งลงล่าง
-                [[-99, -15], [-93, -15], [-77, 10], [-71, 44], [-68, 67], [-75, 67], [-76, 45], [-82, 12]],
-                // ถนนลานจอดด้านล่างซ้าย
-                [[-120, 48], [-74, 48], [-74, 54], [-120, 54]],
-                // ถนนแนวล่างของพื้นที่โครงการ (เหนือคลองด้านใต้)
-                [[-62, 40], [107, 40], [107, 44], [-62, 44]],
-                // ถนนขอบซ้ายของแปลงนาข้าว
-                [[-56, -12], [-51, -12], [-64, 10], [-66, 42], [-61, 42], [-60, 12]]
-            ];
-            roadSegments.forEach(pts => {
-                graphicEnvGroup.add(createFlatShape(pts, 0xbec7d1, 0.08, 0.14));
-            });
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geo.computeVertexNormals();
 
-            // Exhibition Front Semi-circle & Central Entrance Plaza
-            const exhibitionPlaza = createFlatShape([
-                [8, -18], [30, -18], [28, 7], [10, 7]
-            ], 0xbec7d1, 0.09, 0.15);
-            graphicEnvGroup.add(exhibitionPlaza);
+            const roofMesh = new THREE.Mesh(geo, roofMat);
+            roofMesh.castShadow = true;
+            roofMesh.receiveShadow = true;
 
-            // South drainage canal below bottom road (คลองด้านใต้)
-            const southCanal = new THREE.Mesh(
-                new THREE.BoxGeometry(182, 0.2, 5.5),
-                new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.3 })
-            );
-            southCanal.position.set(29, 0.03, 51);
-            graphicEnvGroup.add(southCanal);
+            const inner = new THREE.Group();
+            inner.add(roofMesh);
 
-            // Bottom-left decorative meandering garden pond (สวนฝั่งซ้ายล่าง)
-            const leftGardenPond = createFlatShape([
-                [-116, 8], [-94, 8], [-92, 24], [-108, 28], [-118, 20]
-            ], 0x0f766e, 0.05, 0.15);
-            graphicEnvGroup.add(leftGardenPond);
+            if (trimMat) {
+                const vFL = new THREE.Vector3(...FL);
+                const vFR = new THREE.Vector3(...FR);
+                const vBR = new THREE.Vector3(...BR);
+                const vBL = new THREE.Vector3(...BL);
+                const vTL = new THREE.Vector3(...TL);
+                const vTR = new THREE.Vector3(...TR);
 
-            // 6. Red Box Boundary Marker (กรอบอ้างอิงพื้นที่โครงการเดิม)
-            const redBoxPts = [
-                new THREE.Vector3(-64, 0.35, -10),
-                new THREE.Vector3(109, 0.35, -10),
-                new THREE.Vector3(109, 0.35, 45),
-                new THREE.Vector3(-64, 0.35, 45),
-                new THREE.Vector3(-64, 0.35, -10)
-            ];
-            const redBoxLine = new THREE.Line(
-                new THREE.BufferGeometry().setFromPoints(redBoxPts),
-                new THREE.LineBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.7 })
-            );
-            graphicEnvGroup.add(redBoxLine);
+                // สันหลังคาบนและตะเข้สันทั้ง 4 มุม
+                addRoofTrimBar(inner, vTL, vTR, trimMat, 0.16);
+                addRoofTrimBar(inner, vFL, vTL, trimMat, 0.12);
+                addRoofTrimBar(inner, vFR, vTR, trimMat, 0.12);
+                addRoofTrimBar(inner, vBL, vTL, trimMat, 0.12);
+                addRoofTrimBar(inner, vBR, vTR, trimMat, 0.12);
 
-            // 7. Ponds inside Main Project (บ่อเลี้ยงปลา 3 สระเชื่อมกัน + บ่อเล็กฝั่งซ้าย ทาบตรงภาพจริง)
-            const pondLeftSmall1 = createFlatShape([
-                [-54, -7], [-41, -7], [-39, 0], [-52, 0]
-            ], 0x0f766e, 0.05, 0.16);
-            const pondLeftSmall2 = createFlatShape([
-                [-59, 6], [-48, 7], [-47, 14], [-58, 14]
-            ], 0x115e59, 0.05, 0.16);
-            // Main Fish Ponds (3 interconnected ponds)
-            const fishPond1 = createFlatShape([
-                [-38, -2], [-22, -5], [-4, -1], [7, 5], [2, 12], [-26, 13], [-38, 7]
-            ], 0x0d9488, 0.05, 0.18);
-            const fishPond2 = createFlatShape([
-                [6, 11], [23, 12], [25, 23], [14, 27], [7, 21]
-            ], 0x0d9488, 0.05, 0.18);
-            const fishPond3 = createFlatShape([
-                [26, 2], [46, -2], [51, 7], [43, 12], [27, 11]
-            ], 0x0d9488, 0.05, 0.18);
-            graphicEnvGroup.add(pondLeftSmall1, pondLeftSmall2, fishPond1, fishPond2, fishPond3);
-
-            // Bridges crossing the fish ponds
-            buildBridge(6, 9.5, 0.7, graphicEnvGroup);
-            buildBridge(24, 12, -0.7, graphicEnvGroup);
-
-            // 8. Rice Paddies Zone (แปลงปลูกข้าว ทาบตรงตำแหน่งจริง)
-            const riceBase = createFlatShape([
-                [-60, 15], [-2, 16], [18, 39], [-60, 39]
-            ], 0x84cc16, 0.05, 0.1);
-            graphicEnvGroup.add(riceBase);
-
-            const ricePaddies = [
-                [[-58, 17], [-42, 18], [-26, 32], [-34, 38], [-58, 37]],
-                [[-19, 21], [-5, 22], [-3, 37], [-18, 37]],
-                [[-3, 28], [10, 26], [19, 36], [10, 39], [-3, 38]]
-            ];
-            ricePaddies.forEach(pts => {
-                graphicEnvGroup.add(createFlatShape(pts, 0x92400e, 0.12, 0.15));
-                const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
-                const cz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
-                const innerPts = pts.map(p => [cx + (p[0] - cx) * 0.84, cz + (p[1] - cz) * 0.84]);
-                graphicEnvGroup.add(createFlatShape(innerPts, 0x65a30d, 0.18, 0.14));
-            });
-
-            // 9. Vegetable & Herb Zone (โซนแปลงผักและสมุนไพร ทาบตรงตำแหน่งจริง)
-            const vegZone = createFlatShape([
-                [40, 14], [74, 10], [82, 24], [76, 36], [42, 34]
-            ], 0xb45309, 0.09, 0.14);
-            graphicEnvGroup.add(vegZone);
-
-            // 10. Shade Houses (โรงเรือนซาแรนสีดำ ทาบตรงตำแหน่งจริง)
-            buildShadeHouse(2, -51, 20, 4.5, 0, graphicEnvGroup);     // ซาแรนหลังอาคารนิทรรศการ (ซ้าย)
-            buildShadeHouse(29, -50.5, 31, 4.5, 0, graphicEnvGroup);  // ซาแรนหลังอาคารนิทรรศการ (ขวา)
-            buildShadeHouse(-32.5, -35, 8, 28, 0, graphicEnvGroup);   // ซาแรนแนวยาวฝั่งซ้ายบน
-            buildShadeHouse(71, -24, 5.5, 11, 0, graphicEnvGroup);    // ซาแรนฝั่งขวาบน
-
-            // 11. 3D Buildings Overlay (ทาบตรงหลังคาอาคารจริงบน aerial_map.jpg)
-            buildExhibitionBuilding(19.5, -31.5, buildingsOverlayGroup, 0.86); // อาคารนิทรรศการ
-            buildHouse(-114, -38, 9, 5, 0x7f1d1d, buildingsOverlayGroup);      // อาคารฝั่งซ้ายสุด
-            buildHouse(-58, -54, 10, 6, 0x0284c7, buildingsOverlayGroup);      // อาคารหลังคาฟ้าฝั่งซ้ายบน
-            buildHouse(-47, -25, 4.5, 4, 0x991b1b, buildingsOverlayGroup);     // โรงเรือนเล็กฝั่งซ้าย
-            buildHouse(-14.5, -43, 4.5, 4.5, 0x991b1b, buildingsOverlayGroup); // อาคารเล็กซ้ายอาคารนิทรรศการ
-            buildHouse(63.5, -47, 7, 9, 0xcbd5e1, buildingsOverlayGroup);      // โรงเก็บวัสดุหลังคาขาวฝั่งขวาบน
-            buildHouse(71, -38, 5, 10, 0xb45309, buildingsOverlayGroup);       // อาคารฝั่งขวาบน
-            buildHouse(-73, -2.5, 11, 6, 0xcbd5e1, buildingsOverlayGroup);     // โรงเรือนเกาะกลางสามแยกซ้าย
-            buildPavilion(-89, 31, 9, buildingsOverlayGroup);                  // ศาลาแดงสวนฝั่งซ้ายล่าง
-            buildPavilion(-41, 3.5, 6.5, buildingsOverlayGroup);               // ศาลาริมบ่อเลี้ยงปลาซ้าย
-            buildHouse(1, -0.5, 13, 5.5, 0x991b1b, buildingsOverlayGroup);     // อาคารป้ายโครงการร่วมพัฒนาฯ
-            buildPavilion(30, -1.5, 7.5, buildingsOverlayGroup);               // ศาลาทางเข้า
-            buildSolarArray(4, 24, buildingsOverlayGroup);                     // ไฟฟ้าโซลาเซลล์
-            buildHouse(33.5, 35, 10, 8.5, 0x881337, buildingsOverlayGroup);    // อาคารประชาสัมพันธ์
-            buildNetGreenhouse(84, 5.5, buildingsOverlayGroup, -0.14);         // แปลงผักกางมุ้ง
-            buildNetGreenhouse(-62, 20, buildingsOverlayGroup, Math.PI / 2 - 0.08); // โรงเรือนผักยาวฝั่งซ้ายแปลงนา
-            buildHouse(80.5, 15.5, 9, 6.5, 0x9a3412, buildingsOverlayGroup);   // โรงเรือนเก็บอุปกรณ์
-            buildHouse(93.5, 18.5, 8.5, 10, 0x7f1d1d, buildingsOverlayGroup);  // บ้านพักอาศัย
-            buildHouse(92.5, 27, 7, 4.5, 0x991b1b, buildingsOverlayGroup);     // อาคารเล็กเหนือเล้าไก่
-            buildHouse(86.5, 32.5, 12, 5.5, 0x9a3412, buildingsOverlayGroup);  // เล้าไก่อารมณ์ดี
-
-            // 12. Trees across expanded area (ทาบตามแนวต้นไม้จริง)
-            for (let x = -112; x <= 62; x += 14) {
-                buildTree(x, -56, 1.0, graphicEnvGroup);
+                // เชิงชายสีขาวรอบชายคา
+                const eave = new THREE.Mesh(new THREE.BoxGeometry(rw + 0.14, 0.14, rl + 0.14), trimMat);
+                eave.position.y = -0.05;
+                inner.add(eave);
             }
-            for (let x = -54; x <= 106; x += 12) {
-                buildTree(x, 47, 0.9, graphicEnvGroup);
+
+            if (rotated) inner.rotation.y = Math.PI / 2;
+            grp.add(inner);
+            return grp;
+        }
+
+        // โมเดลอาคารนิทรรศการทรงไทยประยุกต์ 2 ชั้น (ตามภาพอาคารนิทรรศการ.png)
+        function buildExhibitionBuilding(cx, cz, parentGroup, scale = 0.86) {
+            const grp = new THREE.Group();
+            const roofMat = new THREE.MeshStandardMaterial({ color: 0xa03232, roughness: 0.52, metalness: 0.08 });
+            const trimMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
+            const wallMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.65 });
+            const glassMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.2, metalness: 0.45 });
+            const baseMat = new THREE.MeshStandardMaterial({ color: 0xdbe2ea, roughness: 0.82 });
+            const curbMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 });
+
+            // 1. ฐานลานคอนกรีตเว้ามุมตามผังจริง + ขอบบัวสีขาว
+            const terraceMain = new THREE.Mesh(new THREE.BoxGeometry(29.5, 0.48, 17.5), baseMat);
+            terraceMain.position.set(0, 0.24, 0.8);
+            terraceMain.receiveShadow = true;
+            grp.add(terraceMain);
+
+            const terraceBack = new THREE.Mesh(new THREE.BoxGeometry(25.2, 0.48, 2.8), baseMat);
+            terraceBack.position.set(0, 0.24, -8.8);
+            terraceBack.receiveShadow = true;
+            grp.add(terraceBack);
+
+            const terraceCurb = new THREE.Mesh(new THREE.BoxGeometry(29.9, 0.18, 17.9), curbMat);
+            terraceCurb.position.set(0, 0.12, 0.8);
+            grp.add(terraceCurb);
+
+            // 2. ตัวอาคารหลัก + ปีกซ้าย-ขวา + กระจกหน้าต่าง
+            const mainWall = new THREE.Mesh(new THREE.BoxGeometry(20.5, 3.8, 11.2), wallMat);
+            mainWall.position.set(0, 2.38, -1.0);
+            mainWall.castShadow = true;
+            mainWall.receiveShadow = true;
+            grp.add(mainWall);
+
+            const wingWall = new THREE.Mesh(new THREE.BoxGeometry(25.2, 3.0, 7.6), wallMat);
+            wingWall.position.set(0, 1.98, -1.0);
+            wingWall.castShadow = true;
+            wingWall.receiveShadow = true;
+            grp.add(wingWall);
+
+            // แถบหน้าต่างกระจกด้านหน้าซ้าย-ขวา (ข้างมุขทางเข้า)
+            [-7.2, 7.2].forEach(gx => {
+                const winGlass = new THREE.Mesh(new THREE.BoxGeometry(5.4, 2.2, 0.25), glassMat);
+                winGlass.position.set(gx, 2.05, 4.62);
+                grp.add(winGlass);
+            });
+
+            // 3. หลังคาชั้นล่าง (ทรงปั้นหยาตัวหลัก + ปีกซ้าย-ขวา)
+            const lowerMainRoof = createHipRoof(23.8, 13.8, 2.25, roofMat, trimMat);
+            lowerMainRoof.position.set(0, 3.75, -1.0);
+            grp.add(lowerMainRoof);
+
+            const leftWingRoof = createHipRoof(6.6, 9.2, 1.85, roofMat, trimMat);
+            leftWingRoof.position.set(-11.4, 3.25, -1.0);
+            grp.add(leftWingRoof);
+
+            const rightWingRoof = createHipRoof(6.6, 9.2, 1.85, roofMat, trimMat);
+            rightWingRoof.position.set(11.4, 3.25, -1.0);
+            grp.add(rightWingRoof);
+
+            // 4. หลังคาชั้นบนซ้อนชั้น (ทรงปั้นหยาแนวยาวพร้อมสันครอบสีขาว)
+            const upperNeck = new THREE.Mesh(new THREE.BoxGeometry(17.8, 0.9, 5.8), wallMat);
+            upperNeck.position.set(0, 5.45, -1.5);
+            grp.add(upperNeck);
+
+            const upperMainRoof = createHipRoof(21.2, 7.8, 2.25, roofMat, trimMat);
+            upperMainRoof.position.set(0, 5.75, -1.5);
+            grp.add(upperMainRoof);
+
+            // 5. มุขหน้าทางเข้าทรงจั่วแหลมยื่นมาทางด้านหน้า (+Z)
+            const porticoBase = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.55, 6.2), baseMat);
+            porticoBase.position.set(0, 0.28, 7.2);
+            porticoBase.receiveShadow = true;
+            grp.add(porticoBase);
+
+            const porticoDoor = new THREE.Mesh(new THREE.BoxGeometry(4.8, 2.6, 0.3), glassMat);
+            porticoDoor.position.set(0, 1.8, 4.65);
+            grp.add(porticoDoor);
+
+            // เสาหน้ามุข 4 ต้น
+            [-3.7, -1.7, 1.7, 3.7].forEach(px => {
+                const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 3.5, 0.46), trimMat);
+                pillar.position.set(px, 2.28, 9.4);
+                pillar.castShadow = true;
+                grp.add(pillar);
+            });
+
+            // หลังคาจั่วหน้ามุขพร้อมสันจั่วและปั้นลมสีขาว
+            const gHalfW = 4.9;
+            const gPeakH = 2.85;
+            const gStartZ = 0.6;
+            const gEndZ = 10.1;
+            const gableShape = new THREE.Shape();
+            gableShape.moveTo(-gHalfW, 0);
+            gableShape.lineTo(gHalfW, 0);
+            gableShape.lineTo(0, gPeakH);
+            gableShape.closePath();
+            const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: gEndZ - gStartZ, bevelEnabled: false });
+            const gableMesh = new THREE.Mesh(gableGeo, roofMat);
+            gableMesh.position.set(0, 3.85, gStartZ);
+            gableMesh.castShadow = true;
+            gableMesh.receiveShadow = true;
+            grp.add(gableMesh);
+
+            // เส้นครอบสันจั่วและปั้นลมด้านหน้าสีขาว
+            addRoofTrimBar(grp, new THREE.Vector3(0, 3.85 + gPeakH, gStartZ), new THREE.Vector3(0, 3.85 + gPeakH, gEndZ + 0.05), trimMat, 0.18);
+            addRoofTrimBar(grp, new THREE.Vector3(-gHalfW, 3.85, gEndZ + 0.04), new THREE.Vector3(0, 3.85 + gPeakH, gEndZ + 0.04), trimMat, 0.14);
+            addRoofTrimBar(grp, new THREE.Vector3(gHalfW, 3.85, gEndZ + 0.04), new THREE.Vector3(0, 3.85 + gPeakH, gEndZ + 0.04), trimMat, 0.14);
+
+            // 6. พุ่มไม้ประดับรอบมุมฐานลานคอนกรีตตามภาพถ่าย
+            const bushMat = new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.85 });
+            [[-14.2, -8.5], [15.1, 2.2], [15.1, 5.2], [-9.4, 9.6], [-6.8, 9.8], [9.4, 9.6]].forEach(([bx, bz]) => {
+                const bush = new THREE.Mesh(new THREE.SphereGeometry(0.95, 10, 10), bushMat);
+                bush.scale.set(1, 0.72, 1);
+                bush.position.set(bx, 0.65, bz);
+                bush.castShadow = true;
+                grp.add(bush);
+            });
+
+            grp.scale.setScalar(scale);
+            grp.position.set(cx, 0, cz);
+            parentGroup.add(grp);
+            return grp;
+        }
+
+        // โมเดลอาคารทั่วไป: ฐานคอนกรีต + ตัวอาคารพร้อมหน้าต่าง + หลังคาทรงปั้นหยามีชายคายื่นและสันครอบสีขาว
+        function buildHouse(x, z, w, l, roofColor = 0xb91c1c, parentGroup = buildingsOverlayGroup, rotY = 0) {
+            const grp = new THREE.Group();
+            const wallMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.72 });
+            const baseMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.85 });
+            const winMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.25, metalness: 0.35 });
+            const roofMat = new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.55, metalness: 0.08 });
+            const trimMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+
+            const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 0.28, l + 0.5), baseMat);
+            plinth.position.y = 0.14;
+            plinth.receiveShadow = true;
+            grp.add(plinth);
+
+            const wall = new THREE.Mesh(new THREE.BoxGeometry(w, 2.5, l), wallMat);
+            wall.position.y = 1.53;
+            wall.castShadow = true;
+            wall.receiveShadow = true;
+            grp.add(wall);
+
+            // แถบหน้าต่างด้านหน้า-หลัง
+            const winW = Math.max(1.2, w * 0.65);
+            const frontWin = new THREE.Mesh(new THREE.BoxGeometry(winW, 1.0, l + 0.08), winMat);
+            frontWin.position.y = 1.65;
+            grp.add(frontWin);
+
+            const roofH = Math.min(2.3, Math.max(1.35, Math.min(w, l) * 0.32));
+            const roof = createHipRoof(w + 1.3, l + 1.3, roofH, roofMat, trimMat);
+            roof.position.y = 2.75;
+            grp.add(roof);
+
+            grp.rotation.y = rotY;
+            grp.position.set(x, 0, z);
+            parentGroup.add(grp);
+            return grp;
+        }
+
+        // โมเดลศาลาไทย: ฐานยกระดับ + เสา 4 ต้น + หลังคาทรงปั้นหยา 2 ชั้นพร้อมสันครอบสีขาว
+        function buildPavilion(x, z, size = 5.5, parentGroup = buildingsOverlayGroup) {
+            const grp = new THREE.Group();
+            const roofMat = new THREE.MeshStandardMaterial({ color: 0xa03232, roughness: 0.52, metalness: 0.08 });
+            const trimMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+
+            const floor = new THREE.Mesh(
+                new THREE.BoxGeometry(size, 0.4, size),
+                new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.85 })
+            );
+            floor.position.y = 0.2;
+            floor.receiveShadow = true;
+            grp.add(floor);
+
+            const half = size * 0.38;
+            const pMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.7 });
+            [[-half, -half], [half, -half], [-half, half], [half, half]].forEach(([px, pz]) => {
+                const post = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.17, 2.6, 10), pMat);
+                post.position.set(px, 1.6, pz);
+                post.castShadow = true;
+                grp.add(post);
+            });
+
+            // หลังคาชั้นล่างและชั้นบนซ้อนชั้น
+            const lowerRoof = createHipRoof(size + 1.5, size + 1.5, 1.45, roofMat, trimMat);
+            lowerRoof.position.y = 2.85;
+            grp.add(lowerRoof);
+
+            const upperRoof = createHipRoof(size * 0.62, size * 0.62, 1.15, roofMat, trimMat);
+            upperRoof.position.y = 3.95;
+            grp.add(upperRoof);
+
+            grp.position.set(x, 0, z);
+            parentGroup.add(grp);
+            return grp;
+        }
+
+        function buildNetGreenhouse(x, z, parentGroup = buildingsOverlayGroup, w = 18, l = 6, rotY = -0.15) {
+            const grp = new THREE.Group();
+            const frame = new THREE.Mesh(
+                new THREE.BoxGeometry(w, 2.8, l),
+                new THREE.MeshStandardMaterial({
+                    color: 0xe2e8f0,
+                    transparent: true,
+                    opacity: 0.72,
+                    roughness: 0.35
+                })
+            );
+            frame.position.y = 1.4;
+            frame.castShadow = true;
+            grp.add(frame);
+
+            const dome = new THREE.Mesh(
+                new THREE.CylinderGeometry(l / 2, l / 2, w, 12, 1, false, 0, Math.PI),
+                new THREE.MeshStandardMaterial({
+                    color: 0xf8fafc,
+                    transparent: true,
+                    opacity: 0.78,
+                    roughness: 0.3
+                })
+            );
+            dome.rotation.z = Math.PI / 2;
+            dome.position.y = 2.8;
+            grp.add(dome);
+
+            grp.rotation.y = rotY;
+            grp.position.set(x, 0, z);
+            parentGroup.add(grp);
+            return grp;
+        }
+
+        function buildSolarArray(x, z, parentGroup = buildingsOverlayGroup) {
+            const grp = new THREE.Group();
+            const panelMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.25, metalness: 0.5 });
+            const frameMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.4 });
+            for (let i = -1; i <= 1; i++) {
+                const panel = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.14, 2.2), panelMat);
+                panel.position.set(i * 3.5, 1.5, 0);
+                panel.rotation.x = 0.32;
+                panel.castShadow = true;
+                grp.add(panel);
+
+                const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1.4, 8), frameMat);
+                leg.position.set(i * 3.5, 0.7, 0);
+                grp.add(leg);
             }
-            const treeCoords = [
-                [-95, -36], [-85, -24], [-42, -46], [48, -40], [52, -26],
-                [-35, -7], [-12, -7], [46, -6], [62, 2], [102, 10], [102, 28]
-            ];
-            treeCoords.forEach(([tx, tz]) => buildTree(tx, tz, 0.95, graphicEnvGroup));
+            grp.position.set(x, 0, z);
+            parentGroup.add(grp);
+            return grp;
+        }
+
+        function buildBridge(x, z, rotY = 0, parentGroup = graphicEnvGroup) {
+            const grp = new THREE.Group();
+            const deck = new THREE.Mesh(
+                new THREE.BoxGeometry(2.6, 0.25, 8.5),
+                new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.8 })
+            );
+            deck.position.y = 0.45;
+            deck.castShadow = true;
+            grp.add(deck);
+
+            const railMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc });
+            [-1.15, 1.15].forEach(rx => {
+                const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.6, 8.5), railMat);
+                rail.position.set(rx, 0.85, 0);
+                grp.add(rail);
+            });
+
+            grp.rotation.y = rotY;
+            grp.position.set(x, 0, z);
+            parentGroup.add(grp);
+            return grp;
         }
 
         function createFallbackAerialTexture() {
             const canvas = document.createElement('canvas');
             canvas.width = 1024;
-            canvas.height = 512;
+            canvas.height = 576;
             const ctx = canvas.getContext('2d');
-
-            // Satellite-style earthy green base
-            ctx.fillStyle = '#4d6b3c';
-            ctx.fillRect(0, 0, 1024, 512);
-
-            // Top canal & right sandy clearing
-            ctx.fillStyle = '#cbbba0';
-            ctx.fillRect(0, 0, 1024, 38);
-            ctx.fillRect(830, 38, 190, 185);
-
-            // Roads
-            ctx.fillStyle = '#c8cfd6';
-            ctx.fillRect(0, 215, 1024, 24);
-            ctx.fillRect(256, 470, 760, 18);
-
-            // Red Box outline matching user's reference photo
-            ctx.strokeStyle = 'rgba(239, 68, 68, 0.85)';
-            ctx.lineWidth = 4;
-            ctx.strokeRect(256, 238, 756, 242);
-
-            // Water ponds
-            ctx.fillStyle = '#3b5978';
-            ctx.beginPath();
-            ctx.ellipse(455, 330, 80, 28, 0, 0, Math.PI * 2);
-            ctx.ellipse(690, 330, 60, 32, 0, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Subtle Grid & Instructional Watermark
-            ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-            ctx.lineWidth = 1;
+            ctx.fillStyle = '#3f6212';
+            ctx.fillRect(0, 0, 1024, 576);
+            ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+            ctx.lineWidth = 2;
             for (let x = 0; x <= 1024; x += 64) {
-                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 512); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 576); ctx.stroke();
             }
-            for (let y = 0; y <= 512; y += 64) {
+            for (let y = 0; y <= 576; y += 64) {
                 ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1024, y); ctx.stroke();
             }
-
-            ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
-            ctx.fillRect(280, 110, 464, 72);
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+            ctx.fillRect(212, 238, 600, 100);
             ctx.fillStyle = '#ffffff';
-            ctx.font = 'bold 20px Prompt, sans-serif';
+            ctx.font = 'bold 24px Prompt, sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillText('กดปุ่ม "🖼️ เลือกภาพแผนที่" ด้านล่างเพื่อปูภาพถ่ายทางอากาศจริง', 512, 142);
-            ctx.font = '14px Prompt, sans-serif';
+            ctx.fillText('ไม่พบไฟล์ aerial_map.jpg', 512, 278);
+            ctx.font = '18px Prompt, sans-serif';
             ctx.fillStyle = '#bae6fd';
-            ctx.fillText('หรืออัปโหลดไฟล์ชื่อ aerial_map.jpg ไว้คู่กับ index.html บน GitHub', 512, 168);
-
+            ctx.fillText('กดปุ่ม "🖼️ เลือกภาพแผนที่" ด้านล่างเพื่อเลือกภาพถ่ายทางอากาศจากเครื่อง', 512, 314);
             const tex = new THREE.CanvasTexture(canvas);
             tex.encoding = THREE.sRGBEncoding;
             return tex;
+        }
+
+        function buildFarmEnvironment() {
+            // --- A. AERIAL PHOTO GROUND (แนวทางที่ 1: 240 x 135m สัดส่วน 16:9) ---
+            const aerialPlaneGeo = new THREE.PlaneGeometry(240, 135);
+            const aerialMat = new THREE.MeshStandardMaterial({
+                map: createFallbackAerialTexture(),
+                roughness: 0.92,
+                metalness: 0.02
+            });
+            aerialGroundMesh = new THREE.Mesh(aerialPlaneGeo, aerialMat);
+            aerialGroundMesh.rotation.x = -Math.PI / 2;
+            aerialGroundMesh.position.y = 0.02;
+            aerialGroundMesh.receiveShadow = true;
+            aerialEnvGroup.add(aerialGroundMesh);
+
+            // ลองโหลดภาพ aerial_map.jpg อัตโนมัติ (กรณีอัปโหลดขึ้น GitHub Pages)
+            const texLoader = new THREE.TextureLoader();
+            texLoader.load(
+                AERIAL_MAP_URL,
+                tex => {
+                    tex.encoding = THREE.sRGBEncoding;
+                    aerialGroundMesh.material.map = tex;
+                    aerialGroundMesh.material.needsUpdate = true;
+                    hasCustomAerialTexture = true;
+                },
+                undefined,
+                () => {
+                    // ใช้ภาพ Fallback อัตโนมัติถ้ายังไม่ได้วางไฟล์ aerial_map.jpg
+                }
+            );
+
+            // --- B. GRAPHIC 3D ENVIRONMENT (แนวทางที่ 2: 240 x 135m ทาบตรง aerial_map.jpg) ---
+            // 1. Base Soil & Grass
+            const baseMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(240, 1.2, 135),
+                new THREE.MeshStandardMaterial({ color: 0x84cc16, roughness: 0.92 })
+            );
+            baseMesh.position.y = -0.6;
+            baseMesh.receiveShadow = true;
+            graphicEnvGroup.add(baseMesh);
+
+            // 2. คลองระบายน้ำด้านเหนือ & คลองด้านใต้
+            graphicEnvGroup.add(createFlatShape([[-120, -65], [116, -65], [116, -59], [-120, -59]], 0x38bdf8, 0.04, 0.08));
+            graphicEnvGroup.add(createFlatShape([[-62, 47], [120, 47], [120, 53], [-62, 53]], 0x0284c7, 0.04, 0.08));
+
+            // 3. โซนเกษตรฝั่งซ้ายบน (ไม้ผล/เพาะชำ) และโซนขยายฝั่งขวาบน
+            graphicEnvGroup.add(createFlatShape([[-116, -56], [-18, -56], [-18, -16], [-116, -16]], 0x65a30d, 0.05, 0.08));
+            graphicEnvGroup.add(createFlatShape([[74, -56], [110, -56], [105, -14], [74, -14]], 0xd6d3d1, 0.05, 0.08));
+
+            // 4. ถนนคอนกรีตหลัก (แนวนอนกลาง + แนวล่าง + แยกฝั่งซ้าย + แนวขวา)
+            const roadColor = 0xe2e8f0;
+            // ถนนกลางผ่านหน้าอาคารนิทรรศการ
+            graphicEnvGroup.add(createFlatShape([[-120, -17], [55, -15], [88, -6], [112, -2], [112, 3], [86, -1], [54, -10], [-120, -12]], roadColor, 0.07, 0.1));
+            // ถนนแยกฝั่งซ้ายลงไปด้านล่าง
+            graphicEnvGroup.add(createFlatShape([[-98, -14], [-93, -14], [-72, 46], [-72, 67], [-78, 67], [-78, 46]], roadColor, 0.07, 0.1));
+            // ถนนรอบล่างกรอบโครงการ
+            graphicEnvGroup.add(createFlatShape([[-66, 40], [108, 40], [108, 44], [-66, 44]], roadColor, 0.07, 0.1));
+            // ถนนแนวตั้งฝั่งขวาสุด
+            graphicEnvGroup.add(createFlatShape([[110, -64], [115, -64], [108, 44], [103, 44]], roadColor, 0.07, 0.1));
+            // ลานจอดรถหน้าอาคารนิทรรศการ & ลานป้ายโครงการฯ
+            graphicEnvGroup.add(createFlatShape([[10, -21], [28, -21], [28, -12], [10, -12]], 0xcbd5e1, 0.08, 0.1));
+            graphicEnvGroup.add(createFlatShape([[12, -12], [26, -12], [26, 6], [12, 6]], 0xcbd5e1, 0.08, 0.1));
+
+            // 5. โรงเรือนซาแรนสีดำด้านหลังอาคารนิทรรศการ & ฝั่งซ้าย
+            const shadeMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
+            [
+                [5, -51, 20, 4.5],
+                [29, -51, 24, 4.5],
+                [-34, -36, 7, 26]
+            ].forEach(([sx, sz, sw, sl]) => {
+                const shade = new THREE.Mesh(new THREE.BoxGeometry(sw, 2.2, sl), shadeMat);
+                shade.position.set(sx, 1.1, sz);
+                shade.castShadow = true;
+                graphicEnvGroup.add(shade);
+            });
+
+            // 6. กรอบสีแดงอ้างอิงขอบเขตพื้นที่เดิม
+            const framePts = [
+                new THREE.Vector3(-64, 0.25, -10),
+                new THREE.Vector3(106, 0.25, -10),
+                new THREE.Vector3(106, 0.25, 45),
+                new THREE.Vector3(-64, 0.25, 45),
+                new THREE.Vector3(-64, 0.25, -10)
+            ];
+            const redFrame = new THREE.Line(
+                new THREE.BufferGeometry().setFromPoints(framePts),
+                new THREE.LineBasicMaterial({ color: 0xef4444 })
+            );
+            graphicEnvGroup.add(redFrame);
+
+            // 7. บ่อเลี้ยงปลา 3 สระ + สะพานข้ามสระ
+            const waterColor = 0x0ea5e9;
+            // สระซ้าย (บ่อเลี้ยงปลาหลัก)
+            graphicEnvGroup.add(createFlatShape([[-38, -2], [-6, -2], [2, 6], [-10, 12], [-34, 10]], waterColor, 0.06, 0.09));
+            // สระกลางล่าง
+            graphicEnvGroup.add(createFlatShape([[4, 6], [24, 6], [28, 18], [14, 22], [2, 14]], waterColor, 0.06, 0.09));
+            // สระขวา
+            graphicEnvGroup.add(createFlatShape([[26, -2], [48, -2], [54, 8], [42, 13], [26, 9]], waterColor, 0.06, 0.09));
+            // สะพาน 2 แห่งเชื่อมลานกลาง
+            buildBridge(6, 8, 0.65, graphicEnvGroup);
+            buildBridge(25, 9, -0.58, graphicEnvGroup);
+
+            // 8. โซนแปลงปลูกข้าว (ฝั่งซ้ายล่าง)
+            graphicEnvGroup.add(createFlatShape([[-60, 18], [-4, 18], [4, 39], [-58, 39]], 0xa3e635, 0.06, 0.08));
+
+            // 9. โซนแปลงผักและสมุนไพร (ฝั่งขวาล่าง)
+            graphicEnvGroup.add(createFlatShape([[40, 14], [76, 10], [82, 26], [76, 36], [42, 34]], 0xb45309, 0.07, 0.1));
+
+            // 10. ต้นไม้ประดับแนวถนนและคลอง (เฉพาะโหมดกราฟิก 3D)
+            [
+                [-105, -52], [-80, -52], [-50, -52], [-12, -52], [52, -52], [66, -34],
+                [-52, -6], [-24, -6], [44, -6], [66, -2], [96, 16],
+                [-50, 48], [-20, 48], [10, 48], [55, 48], [88, 48]
+            ].forEach(([tx, tz]) => createTree(tx, tz, 1.15, graphicEnvGroup));
+
+            // --- C. 3D BUILDINGS OVERLAY (แสดงทั้งในโหมดกราฟิก 3D และโหมดภาพถ่ายทางอากาศ) ---
+            // 11. อาคารหลักทั้งหมด (พิกัดทาบตรงกับภาพ aerial_map.jpg)
+            buildExhibitionBuilding(19.5, -31.5, buildingsOverlayGroup, 0.86);             // อาคารนิทรรศการ
+            buildHouse(1.5, -1, 12.5, 5.8, 0xb91c1c, buildingsOverlayGroup);             // อาคารป้ายโครงการร่วมพัฒนาฯ
+            buildPavilion(30, -1, 6.2, buildingsOverlayGroup);                           // ศาลาทางเข้า
+            buildPavilion(-40, 3, 5.2, buildingsOverlayGroup);                           // ศาลาริมบ่อปลา
+            buildSolarArray(4, 24, buildingsOverlayGroup);                               // ไฟฟ้าโซลาเซลล์
+            buildHouse(33.5, 35, 8.8, 8.2, 0x991b1b, buildingsOverlayGroup);             // อาคารประชาสัมพันธ์
+            buildNetGreenhouse(84, 5.5, buildingsOverlayGroup, 19, 6, -0.15);            // แปลงผักกางมุ้ง
+            buildHouse(79, 17, 9.5, 6.5, 0x991b1b, buildingsOverlayGroup, -0.15);        // อาคารเก็บอุปกรณ์
+            buildHouse(93, 20, 9.5, 9.5, 0x9a3412, buildingsOverlayGroup, -0.1);         // โรงเรือนฝั่งขวา
+            buildHouse(86.5, 32.5, 12, 5.5, 0x9a3412, buildingsOverlayGroup, -0.15);     // เล้าไก่อารมณ์ดี
+            buildHouse(64, -44, 7.5, 9.5, 0xe2e8f0, buildingsOverlayGroup);              // คลังวัสดุฝั่งขวาบน
+            buildHouse(-114, -36, 11, 6, 0x991b1b, buildingsOverlayGroup, 0.55);         // อาคารฝั่งซ้ายบน
+            buildPavilion(-88, 32, 7.5, buildingsOverlayGroup);                          // ศาลาสวนฝั่งซ้ายล่าง
         }
 
         function setMapViewMode(mode) {
@@ -1315,461 +1660,139 @@
             const btnUpload = document.getElementById('btn-upload-aerial');
 
             if (mode === 'aerial') {
-                graphicEnvGroup.visible = false;
-                aerialEnvGroup.visible = true;
+                if (graphicEnvGroup) graphicEnvGroup.visible = false;
+                if (aerialEnvGroup) aerialEnvGroup.visible = true;
                 btnAerial.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-600 text-white shadow-sm whitespace-nowrap transition';
                 btnGraphic.className = 'px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-800 whitespace-nowrap transition';
-                btnUpload.classList.remove('hidden');
-                if (!hasCustomAerialTexture) {
-                    showToast('โหมดภาพถ่ายทางอากาศ: กดปุ่ม "🖼️ เลือกภาพแผนที่" เพื่อนำภาพถ่ายจริงมาปูพื้นได้ทันที');
-                }
+                if (btnUpload) btnUpload.classList.remove('hidden');
             } else {
-                graphicEnvGroup.visible = true;
-                aerialEnvGroup.visible = false;
+                if (graphicEnvGroup) graphicEnvGroup.visible = true;
+                if (aerialEnvGroup) aerialEnvGroup.visible = false;
                 btnGraphic.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-600 text-white shadow-sm whitespace-nowrap transition';
                 btnAerial.className = 'px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-800 whitespace-nowrap transition';
-                btnUpload.classList.add('hidden');
+                if (btnUpload) btnUpload.classList.add('hidden');
             }
         }
 
         function handleAerialImageUpload(event) {
             const file = event.target.files[0];
-            if (!file) return;
-            const objectUrl = URL.createObjectURL(file);
+            if (!file || !aerialGroundMesh) return;
+            const url = URL.createObjectURL(file);
             const loader = new THREE.TextureLoader();
-            loader.load(
-                objectUrl,
-                texture => {
-                    texture.encoding = THREE.sRGBEncoding;
-                    aerialGroundMesh.material.map = texture;
-                    aerialGroundMesh.material.needsUpdate = true;
-                    hasCustomAerialTexture = true;
-                    setMapViewMode('aerial');
-                    showToast('ปูภาพถ่ายทางอากาศเรียบร้อยแล้ว!');
-                },
-                undefined,
-                () => showToast('ไม่สามารถโหลดไฟล์ภาพได้ กรุณาลองไฟล์ JPG/PNG')
-            );
+            loader.load(url, tex => {
+                tex.encoding = THREE.sRGBEncoding;
+                aerialGroundMesh.material.map = tex;
+                aerialGroundMesh.material.needsUpdate = true;
+                hasCustomAerialTexture = true;
+                setMapViewMode('aerial');
+                showToast('ปูภาพถ่ายทางอากาศเรียบร้อยแล้ว!');
+            });
             event.target.value = '';
         }
 
-        function buildExhibitionBuilding(x, z, parent = scene, scale = 1) {
-            const g = new THREE.Group();
-            const wallMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.78 });
-            const concreteMat = new THREE.MeshStandardMaterial({ color: 0xdbe0e6, roughness: 0.88 });
-            const glassMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.25, metalness: 0.4 });
-            const roofMat = new THREE.MeshStandardMaterial({ color: 0xa13333, roughness: 0.62, metalness: 0.06 });
-            const ridgeMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.5 });
-            const bushMat = new THREE.MeshStandardMaterial({ color: 0x65a30d, roughness: 0.85 });
-
-            // Helper: สร้างหลังคาทรงปั้นหยา (Hip) หรือทรงจั่ว (Gable) แบบเหลี่ยมคม
-            function createRoofMesh(w, d, h, ridgeLen, axis = 'x') {
-                const hw = w / 2, hd = d / 2, hr = ridgeLen / 2;
-                const BL = [-hw, 0, hd], BR = [hw, 0, hd], TR = [hw, 0, -hd], TL = [-hw, 0, -hd];
-                let verts = [];
-                if (axis === 'x') {
-                    const RL = [-hr, h, 0], RR = [hr, h, 0];
-                    verts = [
-                        ...BL, ...BR, ...RR,  ...BL, ...RR, ...RL, // ด้านหน้า (+Z)
-                        ...TR, ...TL, ...RL,  ...TR, ...RL, ...RR, // ด้านหลัง (-Z)
-                        ...TL, ...BL, ...RL,                        // ปีกซ้าย (-X)
-                        ...BR, ...TR, ...RR                         // ปีกขวา (+X)
-                    ];
-                } else {
-                    const RF = [0, h, hr], RB = [0, h, -hr];
-                    verts = [
-                        ...TL, ...BL, ...RF,  ...TL, ...RF, ...RB, // ด้านซ้าย (-X)
-                        ...BR, ...TR, ...RB,  ...BR, ...RB, ...RF, // ด้านขวา (+X)
-                        ...BL, ...BR, ...RF,                        // จั่วหน้า (+Z)
-                        ...TR, ...TL, ...RB                         // ด้านหลัง (-Z)
-                    ];
-                }
-                const geo = new THREE.BufferGeometry();
-                geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-                geo.computeVertexNormals();
-                const mesh = new THREE.Mesh(geo, roofMat);
-                mesh.castShadow = true;
-                mesh.receiveShadow = true;
-                return mesh;
-            }
-
-            // Helper: สร้างสันครอบหลังคาสีขาวเชื่อมระหว่าง 2 จุด
-            function addRidge(p1, p2, thickness = 0.22) {
-                const v1 = new THREE.Vector3(...p1);
-                const v2 = new THREE.Vector3(...p2);
-                const len = v1.distanceTo(v2);
-                const bar = new THREE.Mesh(new THREE.BoxGeometry(thickness, thickness, len), ridgeMat);
-                bar.position.copy(v1).add(v2).multiplyScalar(0.5);
-                bar.lookAt(v2);
-                g.add(bar);
-            }
-
-            // 1. ฐานลานคอนกรีตรอบอาคาร (เว้ามุมด้านหลังตามภาพ)
-            const terraceMain = new THREE.Mesh(new THREE.BoxGeometry(29.5, 0.36, 15.8), concreteMat);
-            terraceMain.position.set(0, 0.18, 0.5);
-            terraceMain.receiveShadow = true;
-            g.add(terraceMain);
-
-            const terraceBack = new THREE.Mesh(new THREE.BoxGeometry(25.5, 0.36, 3.2), concreteMat);
-            terraceBack.position.set(0, 0.18, -7.8);
-            terraceBack.receiveShadow = true;
-            g.add(terraceBack);
-
-            // ขั้นบันไดโค้งด้านหน้าทางเข้า
-            const frontStep = new THREE.Mesh(new THREE.CylinderGeometry(6.5, 6.8, 0.24, 24, 1, false, -Math.PI / 2, Math.PI), concreteMat);
-            frontStep.position.set(0, 0.12, 8.2);
-            frontStep.scale.set(1, 1, 0.25);
-            frontStep.receiveShadow = true;
-            g.add(frontStep);
-
-            // 2. ตัวอาคาร ผนังกระจก และเสามุขหน้า
-            const mainWall = new THREE.Mesh(new THREE.BoxGeometry(21.4, 3.2, 10.6), wallMat);
-            mainWall.position.set(0, 1.8, -1.6);
-            mainWall.castShadow = true;
-            mainWall.receiveShadow = true;
-            g.add(mainWall);
-
-            // แนวกระจกและระเบียงด้านหน้า ซ้าย-ขวา
-            const leftGlass = new THREE.Mesh(new THREE.BoxGeometry(6.2, 2.2, 0.3), glassMat);
-            leftGlass.position.set(-7.2, 1.6, 3.72);
-            g.add(leftGlass);
-            const rightGlass = new THREE.Mesh(new THREE.BoxGeometry(6.2, 2.2, 0.3), glassMat);
-            rightGlass.position.set(7.2, 1.6, 3.72);
-            g.add(rightGlass);
-
-            // ผนังปีกซ้าย-ขวา
-            const leftWingWall = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.6, 6.0), wallMat);
-            leftWingWall.position.set(-11.4, 1.5, -1.5);
-            leftWingWall.castShadow = true;
-            g.add(leftWingWall);
-
-            const rightWingWall = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.6, 6.0), wallMat);
-            rightWingWall.position.set(11.4, 1.5, -1.5);
-            rightWingWall.castShadow = true;
-            g.add(rightWingWall);
-
-            // ผนังโถงมุขหน้า + เสา 4 ต้นรับหลังคาจั่วหน้า
-            const porticoBody = new THREE.Mesh(new THREE.BoxGeometry(7.6, 3.1, 4.2), wallMat);
-            porticoBody.position.set(0, 1.75, 5.1);
-            porticoBody.castShadow = true;
-            g.add(porticoBody);
-
-            const frontDoorGlass = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.4, 0.25), glassMat);
-            frontDoorGlass.position.set(0, 1.55, 7.22);
-            g.add(frontDoorGlass);
-
-            [[-3.8, 7.8], [-1.8, 7.8], [1.8, 7.8], [3.8, 7.8]].forEach(([px, pz]) => {
-                const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.42, 3.1, 0.42), wallMat);
-                pillar.position.set(px, 1.75, pz);
-                pillar.castShadow = true;
-                g.add(pillar);
-            });
-
-            // 3. หลังคาชั้นล่างทรงปั้นหยา (Lower Main Hip Roof)
-            const lowerRoof = createRoofMesh(23.6, 12.6, 2.0, 17.8, 'x');
-            lowerRoof.position.set(0, 3.15, -1.6);
-            g.add(lowerRoof);
-            // สันตะเข้สีขาวทั้ง 4 มุมของหลังคาชั้นล่าง
-            addRidge([-11.8, 3.2, 4.7], [-8.9, 5.18, -1.6], 0.2);
-            addRidge([11.8, 3.2, 4.7], [8.9, 5.18, -1.6], 0.2);
-            addRidge([-11.8, 3.2, -7.9], [-8.9, 5.18, -1.6], 0.2);
-            addRidge([11.8, 3.2, -7.9], [8.9, 5.18, -1.6], 0.2);
-
-            // 4. หลังคาปีกซ้ายและปีกขวา (Side Wing Hip Roofs)
-            const leftWingRoof = createRoofMesh(6.2, 7.4, 1.65, 3.0, 'x');
-            leftWingRoof.position.set(-11.4, 2.7, -1.5);
-            g.add(leftWingRoof);
-            addRidge([-14.5, 2.75, 2.2], [-12.9, 4.38, -1.5], 0.18);
-            addRidge([-14.5, 2.75, -5.2], [-12.9, 4.38, -1.5], 0.18);
-            addRidge([-12.9, 4.38, -1.5], [-9.9, 4.38, -1.5], 0.18);
-
-            const rightWingRoof = createRoofMesh(6.2, 7.4, 1.65, 3.0, 'x');
-            rightWingRoof.position.set(11.4, 2.7, -1.5);
-            g.add(rightWingRoof);
-            addRidge([14.5, 2.75, 2.2], [12.9, 4.38, -1.5], 0.18);
-            addRidge([14.5, 2.75, -5.2], [12.9, 4.38, -1.5], 0.18);
-            addRidge([9.9, 4.38, -1.5], [12.9, 4.38, -1.5], 0.18);
-
-            // 5. หลังคาชั้นบนยกชั้น (Upper Tiered Roof + คอสอง)
-            const clerestory = new THREE.Mesh(new THREE.BoxGeometry(19.6, 0.75, 5.0), wallMat);
-            clerestory.position.set(0, 4.65, -2.1);
-            g.add(clerestory);
-
-            const upperRoof = createRoofMesh(21.2, 6.4, 1.85, 19.6, 'x');
-            upperRoof.position.set(0, 4.95, -2.1);
-            g.add(upperRoof);
-            // สันหลังคาชั้นบนสีขาวแนวยาว
-            addRidge([-9.85, 6.84, -2.1], [9.85, 6.84, -2.1], 0.24);
-            addRidge([-10.6, 5.0, 1.1], [-9.8, 6.84, -2.1], 0.18);
-            addRidge([10.6, 5.0, 1.1], [9.8, 6.84, -2.1], 0.18);
-            addRidge([-10.6, 5.0, -5.3], [-9.8, 6.84, -2.1], 0.18);
-            addRidge([10.6, 5.0, -5.3], [9.8, 6.84, -2.1], 0.18);
-
-            // 6. หลังคามุขหน้าทรงจั่วแหลมยื่นออกด้านหน้า (Front Projecting Gable Portico)
-            const frontGableRoof = createRoofMesh(9.0, 10.2, 2.5, 10.2, 'z');
-            frontGableRoof.position.set(0, 3.2, 3.4);
-            g.add(frontGableRoof);
-            // สันหลังคามุขหน้าสีขาวแนวตั้ง และปั้นลมหน้าจั่ว
-            addRidge([0, 5.74, -1.7], [0, 5.74, 8.5], 0.24);
-            addRidge([-4.5, 3.25, 8.5], [0, 5.74, 8.5], 0.2);
-            addRidge([4.5, 3.25, 8.5], [0, 5.74, 8.5], 0.2);
-
-            // 7. พุ่มไม้ประดับรอบฐานคอนกรีตตามภาพ
-            [
-                [-13.8, -8.2, 1.0],
-                [15.2, 2.2, 0.9],
-                [15.2, 4.2, 0.85],
-                [-8.8, 8.9, 0.85],
-                [-7.0, 8.9, 0.75]
-            ].forEach(([bx, bz, bs]) => {
-                const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(bs, 1), bushMat);
-                bush.position.set(bx, bs * 0.65, bz);
-                bush.castShadow = true;
-                g.add(bush);
-            });
-            g.scale.set(scale, scale, scale);
-            g.position.set(x, 0, z);
-            parent.add(g);
-        }
-
-        function buildShadeHouse(x, z, w, d, rotY = 0, parent = scene) {
-            const mesh = new THREE.Mesh(
-                new THREE.BoxGeometry(w, 2.6, d),
-                new THREE.MeshStandardMaterial({ color: 0x1e293b, transparent: true, opacity: 0.78, roughness: 0.9 })
-            );
-            mesh.position.set(x, 1.3, z);
-            mesh.rotation.y = rotY;
-            mesh.castShadow = true;
-            parent.add(mesh);
-        }
-
-        function buildSolarArray(x, z, parent = scene) {
-            const g = new THREE.Group();
-            const panelMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.25, metalness: 0.55 });
-            for (let i = 0; i < 3; i++) {
-                const panel = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.18, 2.8), panelMat);
-                panel.position.set((i - 1) * 5, 1.3, 0);
-                panel.rotation.x = 0.35;
-                panel.castShadow = true;
-                g.add(panel);
-            }
-            g.position.set(x, 0, z);
-            parent.add(g);
-        }
-
-        function buildBridge(x, z, rotY = 0, parent = scene) {
-            const g = new THREE.Group();
-            const deckMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.85 });
-            const railMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 });
-
-            const deck = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.25, 8.5), deckMat);
-            deck.position.y = 0.45;
-            deck.castShadow = true;
-            deck.receiveShadow = true;
-            g.add(deck);
-
-            [-1.2, 1.2].forEach(rx => {
-                const rail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.75, 8.5), railMat);
-                rail.position.set(rx, 0.9, 0);
-                rail.castShadow = true;
-                g.add(rail);
-            });
-
-            g.position.set(x, 0, z);
-            g.rotation.y = rotY;
-            parent.add(g);
-        }
-
-        function buildNetGreenhouse(x, z, parent = scene, rotY = -0.1) {
-            const g = new THREE.Group();
-            const archGeo = new THREE.CylinderGeometry(2.4, 2.4, 17, 16, 1, false, 0, Math.PI);
-            archGeo.rotateZ(Math.PI / 2);
-            const archMat = new THREE.MeshStandardMaterial({
-                color: 0xffffff,
-                transparent: true,
-                opacity: 0.82,
-                roughness: 0.3
-            });
-            const mesh = new THREE.Mesh(archGeo, archMat);
-            mesh.position.y = 0.2;
-            mesh.castShadow = true;
-            g.add(mesh);
-            g.position.set(x, 0, z);
-            g.rotation.y = rotY;
-            parent.add(g);
-        }
-
-        function buildHouse(x, z, w, d, roofColor, parent = scene) {
-            const g = new THREE.Group();
-            const wall = new THREE.Mesh(
-                new THREE.BoxGeometry(w, 2.2, d),
-                new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.8 })
-            );
-            wall.position.y = 1.2;
-            wall.castShadow = true;
-            wall.receiveShadow = true;
-            g.add(wall);
-
-            const roof = new THREE.Mesh(
-                new THREE.ConeGeometry(Math.max(w, d) * 0.78, 1.8, 4),
-                new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.7 })
-            );
-            roof.position.y = 3.1;
-            roof.rotation.y = Math.PI / 4;
-            roof.castShadow = true;
-            g.add(roof);
-
-            g.position.set(x, 0, z);
-            parent.add(g);
-        }
-
-        function buildPavilion(x, z, size, parent = scene) {
-            const g = new THREE.Group();
-            const base = new THREE.Mesh(
-                new THREE.BoxGeometry(size, 0.4, size),
-                new THREE.MeshStandardMaterial({ color: 0xd6d3d1 })
-            );
-            base.position.y = 0.3;
-            g.add(base);
-
-            const roof = new THREE.Mesh(
-                new THREE.ConeGeometry(size * 0.8, 2.0, 4),
-                new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.7 })
-            );
-            roof.position.y = 3.0;
-            roof.rotation.y = Math.PI / 4;
-            roof.castShadow = true;
-            g.add(roof);
-
-            g.position.set(x, 0, z);
-            parent.add(g);
-        }
-
-        function buildTree(x, z, scale = 1, parent = scene) {
-            const g = new THREE.Group();
-            const trunk = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.28 * scale, 0.4 * scale, 1.8 * scale, 6),
-                new THREE.MeshStandardMaterial({ color: 0x78350f })
-            );
-            trunk.position.y = 0.9 * scale;
-            trunk.castShadow = true;
-            g.add(trunk);
-
-            const leaves = new THREE.Mesh(
-                new THREE.DodecahedronGeometry(1.6 * scale, 0),
-                new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.85 })
-            );
-            leaves.position.y = 2.6 * scale;
-            leaves.castShadow = true;
-            g.add(leaves);
-
-            g.position.set(x, 0, z);
-            parent.add(g);
-        }
-
         // =========================================================================
-        // 6. 3D PLOT RENDERER (Rectangle & Circle + Stylized Crops + Status Beacon)
+        // 6. 3D PLOT MESHES & STATUS VISUALIZATION
         // =========================================================================
         function createPlot3D(plot) {
-            const group = new THREE.Group();
-            group.userData = { plotId: plot.id };
+            const grp = new THREE.Group();
+            grp.userData.plotId = plot.id;
 
             const statusInfo = computePlotStatus(plot);
             const crop = getCropById(plot.cropId);
 
-            // 1. Status Border Base
-            const borderMat = new THREE.MeshStandardMaterial({ color: statusInfo.colorHex, roughness: 0.5 });
-            const soilMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.95 });
+            // Soil / Raised Bed Base
+            const soilMat = new THREE.MeshStandardMaterial({
+                color: statusInfo.status === 'empty' ? 0x8b5a2b : 0x5c3a21,
+                roughness: 0.95
+            });
+            const borderMat = new THREE.MeshStandardMaterial({
+                color: statusInfo.colorHex,
+                roughness: 0.55
+            });
 
             if (plot.shape === 'circle') {
-                const r = plot.diameter / 2;
-                const borderMesh = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.25, r + 0.3, 0.35, 28), borderMat);
-                borderMesh.position.y = 0.25;
-                borderMesh.castShadow = true;
-                borderMesh.receiveShadow = true;
-                group.add(borderMesh);
+                const r = (plot.diameter || 6) / 2;
+                const bed = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.05, 0.45, 28), soilMat);
+                bed.position.y = 0.25;
+                bed.castShadow = true;
+                bed.receiveShadow = true;
+                grp.add(bed);
 
-                const soilMesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.42, 28), soilMat);
-                soilMesh.position.y = 0.28;
-                soilMesh.receiveShadow = true;
-                group.add(soilMesh);
+                const rim = new THREE.Mesh(new THREE.TorusGeometry(r, 0.16, 8, 32), borderMat);
+                rim.rotation.x = Math.PI / 2;
+                rim.position.y = 0.46;
+                grp.add(rim);
 
-                // Stylized crops inside circle
-                if (crop.id !== 'empty') {
-                    const plantMat = new THREE.MeshStandardMaterial({ color: crop.color, roughness: 0.7 });
-                    const count = Math.min(12, Math.max(4, Math.floor(r * 2.5)));
+                // Simple 3D foliage dots inside circle
+                if (statusInfo.status !== 'empty') {
+                    const plantMat = new THREE.MeshStandardMaterial({ color: crop.color || '#22c55e', roughness: 0.8 });
+                    const count = Math.min(18, Math.max(5, Math.floor(r * 3)));
                     for (let i = 0; i < count; i++) {
                         const angle = (i / count) * Math.PI * 2;
-                        const rad = r * 0.55;
-                        const plant = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), plantMat);
-                        plant.position.set(Math.cos(angle) * rad, 0.7, Math.sin(angle) * rad);
+                        const dist = (i % 2 === 0 ? 0.45 : 0.72) * r;
+                        const h = crop.plantStyle === 'tall' ? 1.5 : 0.65;
+                        const plant = new THREE.Mesh(new THREE.ConeGeometry(0.42, h, 6), plantMat);
+                        plant.position.set(Math.cos(angle) * dist, 0.45 + h / 2, Math.sin(angle) * dist);
                         plant.castShadow = true;
-                        group.add(plant);
+                        grp.add(plant);
                     }
-                    const centerPlant = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55, 0), plantMat);
-                    centerPlant.position.set(0, 0.75, 0);
-                    group.add(centerPlant);
-                }
-
-                // Ready-to-harvest pulsing beacon
-                if (statusInfo.status === 'ready') {
-                    const beaconGeo = new THREE.RingGeometry(r + 0.4, r + 0.85, 28);
-                    beaconGeo.rotateX(-Math.PI / 2);
-                    const beaconMat = new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
-                    const beacon = new THREE.Mesh(beaconGeo, beaconMat);
-                    beacon.position.y = 0.55;
-                    group.add(beacon);
-                    pulsingBeacons.push(beacon);
                 }
             } else {
-                // Rectangle Plot
-                const w = plot.width;
-                const l = plot.length;
-                const borderMesh = new THREE.Mesh(new THREE.BoxGeometry(w + 0.45, 0.35, l + 0.45), borderMat);
-                borderMesh.position.y = 0.25;
-                borderMesh.castShadow = true;
-                borderMesh.receiveShadow = true;
-                group.add(borderMesh);
+                const w = plot.width || 4;
+                const l = plot.length || 8;
+                const bed = new THREE.Mesh(new THREE.BoxGeometry(w, 0.45, l), soilMat);
+                bed.position.y = 0.25;
+                bed.castShadow = true;
+                bed.receiveShadow = true;
+                grp.add(bed);
 
-                const soilMesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.42, l), soilMat);
-                soilMesh.position.y = 0.28;
-                soilMesh.receiveShadow = true;
-                group.add(soilMesh);
+                const border = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.2, l + 0.3), borderMat);
+                border.position.y = 0.15;
+                grp.add(border);
 
-                // Stylized crop rows
-                if (crop.id !== 'empty') {
-                    const plantMat = new THREE.MeshStandardMaterial({ color: crop.color, roughness: 0.7 });
-                    const rows = Math.max(1, Math.min(4, Math.floor(w / 1.4)));
-                    const rowHeight = crop.plantStyle === 'tall' ? 1.1 : (crop.plantStyle === 'rice' ? 0.65 : 0.45);
+                // 3D crop rows
+                if (statusInfo.status !== 'empty') {
+                    const plantMat = new THREE.MeshStandardMaterial({ color: crop.color || '#22c55e', roughness: 0.8 });
+                    const rows = Math.max(2, Math.min(6, Math.floor(w / 1.3)));
+                    const h = crop.plantStyle === 'tall' ? 1.4 : (crop.plantStyle === 'rice' ? 0.85 : 0.55);
                     for (let i = 0; i < rows; i++) {
-                        const offsetX = -w / 2 + (w / (rows + 1)) * (i + 1);
-                        const rowMesh = new THREE.Mesh(new THREE.BoxGeometry(0.55, rowHeight, l * 0.86), plantMat);
-                        rowMesh.position.set(offsetX, 0.5 + rowHeight / 2, 0);
+                        const rx = -w / 2 + ((i + 0.5) * w) / rows;
+                        const rowMesh = new THREE.Mesh(new THREE.BoxGeometry(0.45, h, Math.max(0.8, l - 0.8)), plantMat);
+                        rowMesh.position.set(rx, 0.45 + h / 2, 0);
                         rowMesh.castShadow = true;
-                        group.add(rowMesh);
+                        grp.add(rowMesh);
                     }
                 }
 
-                // Ready-to-harvest pulsing beacon
-                if (statusInfo.status === 'ready') {
-                    const maxR = Math.max(w, l) * 0.58;
-                    const beaconGeo = new THREE.RingGeometry(maxR, maxR + 0.45, 24);
-                    beaconGeo.rotateX(-Math.PI / 2);
-                    const beaconMat = new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
-                    const beacon = new THREE.Mesh(beaconGeo, beaconMat);
-                    beacon.position.y = 0.55;
-                    group.add(beacon);
-                    pulsingBeacons.push(beacon);
-                }
-
-                group.rotation.y = THREE.MathUtils.degToRad(plot.rotation || 0);
+                grp.rotation.y = THREE.MathUtils.degToRad(plot.rotation || 0);
             }
 
-            group.position.set(plot.x, 0.15, plot.z);
-            return group;
+            // Pulsing red alert beacon for ready-to-harvest plots
+            if (statusInfo.status === 'ready') {
+                const beaconRadius = plot.shape === 'circle'
+                    ? (plot.diameter || 6) / 2 + 0.4
+                    : Math.max(plot.width || 4, plot.length || 8) * 0.55;
+                const beacon = new THREE.Mesh(
+                    new THREE.RingGeometry(beaconRadius, beaconRadius + 0.45, 28),
+                    new THREE.MeshBasicMaterial({
+                        color: 0xef4444,
+                        side: THREE.DoubleSide,
+                        transparent: true,
+                        opacity: 0.85
+                    })
+                );
+                beacon.rotation.x = -Math.PI / 2;
+                beacon.position.y = 0.55;
+                grp.add(beacon);
+                pulsingBeacons.push(beacon);
+            }
+
+            grp.position.set(plot.x || 0, 0, plot.z || 0);
+            return grp;
         }
 
         function rebuildAllPlots3D() {
+            if (!scene) return;
             plotMeshes.forEach(mesh => scene.remove(mesh));
             plotMeshes.clear();
             pulsingBeacons = [];
@@ -1783,29 +1806,37 @@
         }
 
         function updateHighlightRing() {
-            if (!selectedPlotId || !plotMeshes.has(selectedPlotId)) {
+            if (!highlightRing) return;
+            if (!selectedPlotId) {
                 highlightRing.visible = false;
                 return;
             }
-            const plot = plotsData.find(p => p.id === selectedPlotId);
-            if (!plot) return;
-            const r = plot.shape === 'circle' ? plot.diameter / 2 + 0.6 : Math.max(plot.width, plot.length) * 0.62;
+            const plot = editDraftPlot && editDraftPlot.id === selectedPlotId
+                ? editDraftPlot
+                : plotsData.find(p => p.id === selectedPlotId);
+            if (!plot) {
+                highlightRing.visible = false;
+                return;
+            }
+            const r = plot.shape === 'circle'
+                ? (plot.diameter || 6) / 2 + 0.6
+                : Math.max(plot.width || 4, plot.length || 8) * 0.62;
             highlightRing.scale.set(r, r, 1);
-            highlightRing.position.set(plot.x, 0.65, plot.z);
+            highlightRing.position.set(plot.x || 0, 0.65, plot.z || 0);
             highlightRing.visible = true;
         }
 
         // =========================================================================
-        // 7. GHOST PREVIEW FOR STEP 3 PLACEMENT MODE
+        // 7. GHOST PREVIEW FOR STEP 3 PLACEMENT MODE & MOVE PLOT MODE
         // =========================================================================
-        function rebuildGhostPreview() {
+        function rebuildGhostPreview(sourcePlot = draftPlot, ghostColor = 0x10b981) {
             if (ghostGroup) {
                 scene.remove(ghostGroup);
                 ghostGroup = null;
             }
             ghostGroup = new THREE.Group();
             const mat = new THREE.MeshBasicMaterial({
-                color: 0x10b981,
+                color: ghostColor,
                 transparent: true,
                 opacity: 0.55
             });
@@ -1814,16 +1845,16 @@
                 wireframe: true
             });
 
-            if (draftPlot.shape === 'circle') {
-                const r = draftPlot.diameter / 2;
+            if (sourcePlot.shape === 'circle') {
+                const r = (sourcePlot.diameter || 6) / 2;
                 const geo = new THREE.CylinderGeometry(r, r, 0.5, 28);
                 ghostGroup.add(new THREE.Mesh(geo, mat));
                 ghostGroup.add(new THREE.Mesh(geo, wireMat));
             } else {
-                const geo = new THREE.BoxGeometry(draftPlot.width, 0.5, draftPlot.length);
+                const geo = new THREE.BoxGeometry(sourcePlot.width || 4, 0.5, sourcePlot.length || 8);
                 ghostGroup.add(new THREE.Mesh(geo, mat));
                 ghostGroup.add(new THREE.Mesh(geo, wireMat));
-                ghostGroup.rotation.y = THREE.MathUtils.degToRad(draftPlot.rotation || 0);
+                ghostGroup.rotation.y = THREE.MathUtils.degToRad(sourcePlot.rotation || 0);
             }
             ghostGroup.visible = false;
             ghostGroup.position.y = 0.5;
@@ -1889,7 +1920,7 @@
             window.addEventListener('mousemove', e => {
                 updatePointerNDC(e.clientX, e.clientY);
 
-                if (isPlacementMode && ghostGroup) {
+                if ((isPlacementMode || isMovePlotMode) && ghostGroup) {
                     const hit = raycastGround();
                     if (hit) {
                         ghostGroup.position.set(hit.x, 0.5, hit.z);
@@ -2012,6 +2043,7 @@
 
             if (isCoordPickerMode) {
                 finishPlacementMode();
+                exitMovePlotMode(false);
                 closeAddPlotWizard();
                 closePlotDetail();
                 banner.classList.remove('hidden');
@@ -2047,6 +2079,21 @@
         function handleCanvasTap(clientX, clientY) {
             updatePointerNDC(clientX, clientY);
             raycaster.setFromCamera(pointer, camera);
+
+            // If in Move Plot Mode -> Move edited plot to tapped position!
+            if (isMovePlotMode && editDraftPlot) {
+                const hit = raycastGround();
+                if (hit) {
+                    editDraftPlot.x = Number(hit.x.toFixed(1));
+                    editDraftPlot.z = Number(hit.z.toFixed(1));
+                    document.getElementById('edit-pos-x').value = editDraftPlot.x;
+                    document.getElementById('edit-pos-z').value = editDraftPlot.z;
+                    previewEditPlot3D();
+                    exitMovePlotMode(true);
+                    showToast('ย้ายตำแหน่งเรียบร้อย! กด "บันทึกการแก้ไข" เพื่อยืนยัน');
+                }
+                return;
+            }
 
             // If in Coordinate Picker Mode -> Pin & Display exact X, Z!
             if (isCoordPickerMode) {
@@ -2155,6 +2202,7 @@
         }
 
         function openAddPlotWizard() {
+            exitMovePlotMode(false);
             closePlotDetail();
             finishPlacementMode();
             wizardStep = 1;
@@ -2377,6 +2425,11 @@
         }
 
         function closePlotDetail() {
+            if (isMovePlotMode) exitMovePlotMode(false);
+            if (editDraftPlot) {
+                editDraftPlot = null;
+                rebuildAllPlots3D();
+            }
             selectedPlotId = null;
             updateHighlightRing();
             document.getElementById('plot-detail-drawer').classList.add('hidden');
@@ -2385,27 +2438,155 @@
         function openEditMode() {
             const plot = plotsData.find(p => p.id === selectedPlotId);
             if (!plot) return;
-            document.getElementById('edit-plot-name').value = plot.name;
-            document.getElementById('edit-crop-type').value = plot.cropId;
-            document.getElementById('edit-plant-date').value = plot.plantDate || getTodayISO();
+
+            editDraftPlot = {
+                ...plot,
+                width: plot.width || 4,
+                length: plot.length || 8,
+                rotation: plot.rotation || 0,
+                diameter: plot.diameter || 6
+            };
+
+            document.getElementById('edit-plot-name').value = editDraftPlot.name;
+            document.getElementById('edit-crop-type').value = editDraftPlot.cropId;
+            document.getElementById('edit-plant-date').value = editDraftPlot.plantDate || getTodayISO();
+
+            document.getElementById('edit-width').value = editDraftPlot.width;
+            document.getElementById('edit-length').value = editDraftPlot.length;
+            document.getElementById('edit-rotation').value = editDraftPlot.rotation;
+            document.getElementById('edit-diameter').value = editDraftPlot.diameter;
+            document.getElementById('edit-pos-x').value = editDraftPlot.x;
+            document.getElementById('edit-pos-z').value = editDraftPlot.z;
+
+            selectEditShape(editDraftPlot.shape, false);
+            updateEditLabelsUI();
+
             document.getElementById('detail-view-mode').classList.add('hidden');
             document.getElementById('detail-edit-mode').classList.remove('hidden');
         }
 
+        function selectEditShape(shape, triggerPreview = true) {
+            if (!editDraftPlot) return;
+            editDraftPlot.shape = shape;
+            const rectBtn = document.getElementById('edit-shape-rect');
+            const circBtn = document.getElementById('edit-shape-circle');
+            const rectCtrl = document.getElementById('edit-rect-controls');
+            const circCtrl = document.getElementById('edit-circle-controls');
+
+            if (shape === 'rectangle') {
+                rectBtn.className = 'py-2 px-3 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-emerald-800 text-xs font-bold transition';
+                circBtn.className = 'py-2 px-3 rounded-xl border-2 border-slate-200 bg-white text-slate-600 text-xs font-bold transition';
+                rectCtrl.classList.remove('hidden');
+                circCtrl.classList.add('hidden');
+            } else {
+                circBtn.className = 'py-2 px-3 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-emerald-800 text-xs font-bold transition';
+                rectBtn.className = 'py-2 px-3 rounded-xl border-2 border-slate-200 bg-white text-slate-600 text-xs font-bold transition';
+                circCtrl.classList.remove('hidden');
+                rectCtrl.classList.add('hidden');
+            }
+            updateEditLabelsUI();
+            if (triggerPreview) previewEditPlot3D();
+        }
+
+        function updateEditLabelsUI() {
+            if (!editDraftPlot) return;
+            document.getElementById('edit-val-width').textContent = `${editDraftPlot.width} ม.`;
+            document.getElementById('edit-val-length').textContent = `${editDraftPlot.length} ม.`;
+            document.getElementById('edit-val-rotation').textContent = `${editDraftPlot.rotation}°`;
+            document.getElementById('edit-val-diameter').textContent = `${editDraftPlot.diameter} ม.`;
+            document.getElementById('edit-val-area').textContent = `${computeArea(editDraftPlot)} ตร.ม.`;
+        }
+
+        function onEditTransformChange() {
+            if (!editDraftPlot) return;
+            editDraftPlot.cropId = document.getElementById('edit-crop-type').value;
+            editDraftPlot.plantDate = editDraftPlot.cropId === 'empty' ? '' : document.getElementById('edit-plant-date').value;
+            editDraftPlot.width = parseFloat(document.getElementById('edit-width').value) || 4;
+            editDraftPlot.length = parseFloat(document.getElementById('edit-length').value) || 8;
+            editDraftPlot.rotation = parseInt(document.getElementById('edit-rotation').value, 10) || 0;
+            editDraftPlot.diameter = parseFloat(document.getElementById('edit-diameter').value) || 6;
+
+            const parsedX = parseFloat(document.getElementById('edit-pos-x').value);
+            const parsedZ = parseFloat(document.getElementById('edit-pos-z').value);
+            if (!isNaN(parsedX)) editDraftPlot.x = Math.max(-118, Math.min(118, parsedX));
+            if (!isNaN(parsedZ)) editDraftPlot.z = Math.max(-65, Math.min(65, parsedZ));
+
+            updateEditLabelsUI();
+            previewEditPlot3D();
+        }
+
+        function previewEditPlot3D() {
+            if (!editDraftPlot || !scene) return;
+            const oldMesh = plotMeshes.get(editDraftPlot.id);
+            if (oldMesh) scene.remove(oldMesh);
+            const newMesh = createPlot3D(editDraftPlot);
+            scene.add(newMesh);
+            plotMeshes.set(editDraftPlot.id, newMesh);
+
+            // อัปเดตวงแหวนไฮไลต์ให้ตามขนาดและตำแหน่งใหม่ทันที
+            const r = editDraftPlot.shape === 'circle'
+                ? editDraftPlot.diameter / 2 + 0.6
+                : Math.max(editDraftPlot.width, editDraftPlot.length) * 0.62;
+            highlightRing.scale.set(r, r, 1);
+            highlightRing.position.set(editDraftPlot.x, 0.65, editDraftPlot.z);
+            highlightRing.visible = true;
+        }
+
+        function enterMovePlotMode() {
+            if (!editDraftPlot) return;
+            isMovePlotMode = true;
+            finishPlacementMode();
+            if (isCoordPickerMode) toggleCoordPicker(false);
+
+            // ซ่อนแผงด้านข้างชั่วคราวเพื่อให้มือถือเห็นแผนที่เต็มจอ
+            document.getElementById('plot-detail-drawer').classList.add('hidden');
+            document.getElementById('move-plot-banner').classList.remove('hidden');
+            document.getElementById('move-preview-name').textContent = document.getElementById('edit-plot-name').value.trim() || editDraftPlot.name;
+            document.getElementById('canvas-container').classList.add('placement-cursor');
+            rebuildGhostPreview(editDraftPlot, 0xf59e0b);
+            showToast('แตะหรือคลิกตำแหน่งใหม่บนผัง 3D เพื่อย้ายแปลง');
+        }
+
+        function exitMovePlotMode(reopenEdit = true) {
+            isMovePlotMode = false;
+            document.getElementById('move-plot-banner').classList.add('hidden');
+            document.getElementById('canvas-container').classList.remove('placement-cursor');
+            if (ghostGroup) {
+                scene.remove(ghostGroup);
+                ghostGroup = null;
+            }
+            if (reopenEdit && editDraftPlot) {
+                document.getElementById('plot-detail-drawer').classList.remove('hidden');
+            }
+        }
+
         function cancelEditMode() {
+            exitMovePlotMode(false);
+            editDraftPlot = null;
+            rebuildAllPlots3D();
             document.getElementById('detail-edit-mode').classList.add('hidden');
             document.getElementById('detail-view-mode').classList.remove('hidden');
         }
 
         function savePlotEdit() {
             const plot = plotsData.find(p => p.id === selectedPlotId);
-            if (!plot) return;
+            if (!plot || !editDraftPlot) return;
+            exitMovePlotMode(false);
+
             const updated = {
                 ...plot,
                 name: document.getElementById('edit-plot-name').value.trim() || plot.name,
                 cropId: document.getElementById('edit-crop-type').value,
-                plantDate: document.getElementById('edit-crop-type').value === 'empty' ? '' : document.getElementById('edit-plant-date').value
+                plantDate: document.getElementById('edit-crop-type').value === 'empty' ? '' : document.getElementById('edit-plant-date').value,
+                shape: editDraftPlot.shape,
+                width: editDraftPlot.shape === 'rectangle' ? editDraftPlot.width : 0,
+                length: editDraftPlot.shape === 'rectangle' ? editDraftPlot.length : 0,
+                rotation: editDraftPlot.shape === 'rectangle' ? editDraftPlot.rotation : 0,
+                diameter: editDraftPlot.shape === 'circle' ? editDraftPlot.diameter : 0,
+                x: Number(editDraftPlot.x.toFixed(2)),
+                z: Number(editDraftPlot.z.toFixed(2))
             };
+            editDraftPlot = null;
             saveSinglePlot(updated);
             openPlotDetail(updated.id);
             showToast('บันทึกการแก้ไขเรียบร้อยแล้ว');
