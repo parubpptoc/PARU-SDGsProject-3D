@@ -285,14 +285,14 @@
                             <span class="font-medium text-slate-600">ความกว้าง (เมตร)</span>
                             <span id="val-width" class="font-bold text-emerald-700">4 ม.</span>
                         </div>
-                        <input type="range" id="input-width" min="0.5" max="50" step="0.5" value="4" oninput="updateDimensionUI()" class="w-full accent-emerald-600">
+                        <input type="range" id="input-width" min="2" max="20" step="0.5" value="4" oninput="updateDimensionUI()" class="w-full accent-emerald-600">
                     </div>
                     <div>
                         <div class="flex justify-between text-xs mb-1">
                             <span class="font-medium text-slate-600">ความยาว (เมตร)</span>
                             <span id="val-length" class="font-bold text-emerald-700">8 ม.</span>
                         </div>
-                        <input type="range" id="input-length" min="0.5" max="50" step="0.5" value="8" oninput="updateDimensionUI()" class="w-full accent-emerald-600">
+                        <input type="range" id="input-length" min="2" max="30" step="0.5" value="8" oninput="updateDimensionUI()" class="w-full accent-emerald-600">
                     </div>
                     <div>
                         <div class="flex justify-between text-xs mb-1">
@@ -569,7 +569,7 @@
         // หากยังไม่ได้แก้ไขค่า YOUR_API_KEY ระบบจะทำงานในโหมด LocalStorage อัตโนมัติ
         // =========================================================================
         const firebaseConfig = {
-            apiKey: "AIzaSyDnYN4IwI8_pp5RKz9mtmFDmTXSTlJIs2s",
+apiKey: "AIzaSyDnYN4IwI8_pp5RKz9mtmFDmTXSTlJIs2s",
             authDomain: "paru-sdgsproject-3d.firebaseapp.com",
             projectId: "paru-sdgsproject-3d",
             storageBucket: "paru-sdgsproject-3d.firebasestorage.app",
@@ -1603,20 +1603,6 @@
                 shade.castShadow = true;
                 graphicEnvGroup.add(shade);
             });
-
-            // 6. กรอบสีแดงอ้างอิงขอบเขตพื้นที่เดิม
-            const framePts = [
-                new THREE.Vector3(-64, 0.25, -10),
-                new THREE.Vector3(106, 0.25, -10),
-                new THREE.Vector3(106, 0.25, 45),
-                new THREE.Vector3(-64, 0.25, 45),
-                new THREE.Vector3(-64, 0.25, -10)
-            ];
-            const redFrame = new THREE.Line(
-                new THREE.BufferGeometry().setFromPoints(framePts),
-                new THREE.LineBasicMaterial({ color: 0xef4444 })
-            );
-            graphicEnvGroup.add(redFrame);
 
             // 7. บ่อเลี้ยงปลา 3 สระ + สะพานข้ามสระ
             const waterColor = 0x0ea5e9;
