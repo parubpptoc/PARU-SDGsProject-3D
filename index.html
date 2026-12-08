@@ -879,6 +879,11 @@
                 db = firebase.firestore();
                 isFirebaseMode = true;
 
+                // รองรับเครือข่าย Wi-Fi หน่วยงานที่อาจบล็อก WebSocket
+                try {
+                    db.settings({ experimentalAutoDetectLongPolling: true });
+                } catch (e) {}
+
                 // แสดงปุ่มอัปโหลดข้อมูลตัวอย่างขึ้น Firebase
                 const seedBtn = document.getElementById('btn-seed-firebase');
                 if (seedBtn) seedBtn.classList.remove('hidden');
@@ -897,8 +902,8 @@
                     if (isFirebaseMode) updateConnBadge('offline', 'ออฟไลน์ (บันทึกในเครื่องรอซิงก์)');
                 });
 
-                // ฟังการเปลี่ยนแปลงแบบ Real-time จาก Firestore
-                unsubscribePlots = db.collection(FIREBASE_COLLECTION).onSnapshot(snapshot => {
+                // ฟังการเปลี่ยนแปลงแบบ Real-time จาก Firestore (รวมการอัปเดต Metadata เมื่อซิงก์เสร็จ)
+                unsubscribePlots = db.collection(FIREBASE_COLLECTION).onSnapshot({ includeMetadataChanges: true }, snapshot => {
                     const items = [];
                     snapshot.forEach(doc => {
                         const d = doc.data();
@@ -910,8 +915,10 @@
                     if (scene && !editDraftPlot) rebuildAllPlots3D();
 
                     const fromCache = snapshot.metadata.fromCache;
-                    if (!navigator.onLine || fromCache) {
+                    if (!navigator.onLine) {
                         updateConnBadge('offline', 'ออฟไลน์ (ข้อมูลแคชในเครื่อง)');
+                    } else if (fromCache) {
+                        updateConnBadge('offline', 'กำลังซิงก์กับ Firebase...');
                     } else {
                         updateConnBadge('online', 'ออนไลน์ (Firebase ซิงก์แล้ว)');
                     }
